@@ -103,3 +103,42 @@ def test_latency_polling_survives_a_failed_check(monkeypatch):
 
     assert len(checks) == 2
     assert component.latency == 5.0
+
+
+def test_offline_status_does_not_ping(monkeypatch):
+    """current_status() runs on the event loop, so it must use the latency thread's result instead of pinging.
+
+    Pinging an offline device there blocked every request to Hub until the ping timed out.
+    """
+
+    monkeypatch.setattr(hub_components.BaseComponent, "poll_latency", lambda self: None)
+    monkeypatch.setattr(hub_components.ExhibitComponent, "update_configuration", lambda self: None)
+
+    def fail_ping(ip_address):
+        raise AssertionError("current_status() should not ping")
+
+    monkeypatch.setattr(hub_components, "ip_address_alive", fail_ping)
+
+    component = hub_components.ExhibitComponent("Test", ["G1"], category="dynamic")
+    component.ip_address = "10.0.0.1"
+    assert component.status_manager.status == "OFFLINE"
+
+    assert component.current_status() == "OFFLINE"
+
+    component.reachable = True  # As if the latency thread's last check got a reply
+    assert component.current_status() == "SYSTEM ON"
+
+
+def test_latency_check_records_reachability(monkeypatch):
+    component = hub_components.ExhibitComponent("Test", ["G1"], category="static")
+    component.ip_address = "10.0.0.1"
+
+    monkeypatch.setattr(hub_components, "ip_address_alive", lambda ip_address: (True, 3.0))
+    component._poll_latency_once()
+    assert component.reachable is True
+    assert component.latency == 3.0
+
+    monkeypatch.setattr(hub_components, "ip_address_alive", lambda ip_address: (False, None))
+    component._poll_latency_once()
+    assert component.reachable is False
+    assert component.latency is None

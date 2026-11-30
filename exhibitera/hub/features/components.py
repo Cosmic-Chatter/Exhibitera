@@ -111,6 +111,7 @@ class BaseComponent:
         self.WOL_port: int = 9
 
         self.latency: Union[None, float] = None  # Latency between Hub and the device in ms
+        self.reachable: bool = False  # Whether the device answered the latest latency check
         self.latency_timer: Union[threading.Timer, None] = None
 
         if last_contact_datetime == "" or last_contact_datetime == "None":
@@ -207,7 +208,7 @@ class BaseComponent:
         if self.ip_address is None:
             return
 
-        _, self.latency = ip_address_alive(self.ip_address)
+        self.reachable, self.latency = ip_address_alive(self.ip_address)
 
     def get_maintenance_report(self) -> dict[str, Any]:
         """Return a summary of this component's maintenance status."""
@@ -324,10 +325,8 @@ class ExhibitComponent(BaseComponent):
 
         status = self.status_manager.status
 
-        if status == "OFFLINE" and self.category == "dynamic":
-            is_alive, _ = ip_address_alive(self.ip_address)
-            if is_alive:
-                return "SYSTEM ON"
+        if status == "OFFLINE" and self.category == "dynamic" and self.reachable:
+            return "SYSTEM ON"
 
         return status
 
