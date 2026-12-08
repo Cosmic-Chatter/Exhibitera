@@ -371,9 +371,11 @@ function createAnnotation (details) {
   }
 
   if (details?.font) {
-    annotation.style.fontFamily = appsCommon.createFont(details.font.path, details.font.path)
+    // Ex6.0 annotations stored the font as a path string
+    const fontDef = appsCommon.normalizeFontDefinition(details.font)
+    annotation.style.fontFamily = appsCommon.createFont(fontDef.path, fontDef.path)
     // Apply the axes if this is a variable font
-    const axesVar = appsCommon.getFontCSSAxesString(details?.font?.axes)
+    const axesVar = appsCommon.getFontCSSAxesString(fontDef.axes)
     document.documentElement.style.setProperty('font-variation-settings', axesVar)
   } else {
     annotation.style.fontFamily = 'var(--font-stack-mono)'

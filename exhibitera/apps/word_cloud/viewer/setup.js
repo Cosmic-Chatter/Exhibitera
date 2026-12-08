@@ -129,7 +129,8 @@ function createWordCloud () {
     shrinkToFit: true,
     shuffle: true,
     backgroundColor: 'white',
-    fontFamily: 'words-default'
+    // The cloud is drawn on a canvas, which can't read CSS variables, so name the font
+    fontFamily: "'Noto Sans', sans-serif"
   }
 
   let wordDict = {}

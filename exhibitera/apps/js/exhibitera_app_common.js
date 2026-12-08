@@ -937,8 +937,9 @@ export function normalizeFontDefinition (fontValue) {
 
   // If it's a string, check if it's a known legacy font that needs upgrading
   if (typeof fontValue === 'string') {
-    if (legacyFontMap[fontValue]) {
-      return legacyFontMap[fontValue]
+    const legacyFont = _findLegacyFont(fontValue)
+    if (legacyFont) {
+      return legacyFont
     }
 
     // If it's a string but NOT in the map (e.g., a custom user-uploaded static font),
@@ -951,6 +952,19 @@ export function normalizeFontDefinition (fontValue) {
 
   // Fallback for undefined/corrupted data
   return legacyFontMap['/_fonts/OpenSans-Regular.ttf']
+}
+
+function _findLegacyFont (fontPath) {
+  // Match a bundled Open Sans font however its path was written. Ex5 saved
+  // '../_fonts/OpenSans-Bold.ttf', Ex6.0 saved '/_fonts/OpenSans-Bold.ttf', and the
+  // Ex6.0 InfoStation default was spelled 'OpenSans-SemiboldItalic.ttf'.
+
+  const match = fontPath.match(/(?:^|\/)_fonts\/(OpenSans-[^/]+\.ttf)$/i)
+  if (match == null) return null
+
+  const fileName = match[1].toLowerCase()
+  const key = Object.keys(legacyFontMap).find((path) => path.toLowerCase() === '/_fonts/' + fileName)
+  return key ? legacyFontMap[key] : null
 }
 
 export function createFont (name, fontPath) {
@@ -976,7 +990,8 @@ export function createFont (name, fontPath) {
     document.fonts.add(fontDef)
     config.fontCache[safeName] = true
   }
-  return safeName
+  // Fall back to Noto Sans if the font file can't be loaded
+  return safeName + ', var(--font-stack-sans)'
 }
 
 export function configureFonts (fontDict) {
@@ -1012,8 +1027,7 @@ function _getFontCSSName (key, fontPath) {
   }
 
   // Create and load a custom user font
-  createFont(key, fontPath)
-  return key
+  return createFont(key, fontPath)
 }
 
 export function getFontCSSAxesString (fontAxes) {

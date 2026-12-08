@@ -193,11 +193,15 @@ function loadDefinition (definition) {
 
   // Then, apply the definition settings
   exCommon.configureFonts(definition.style?.font ?? {})
-  const wordsFont = definition.style?.font?.words ?? { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
+  // Pre-Ex6.1 definitions store the font as a path, which may be a removed Open Sans font
+  const wordsFont = definition.style?.font?.words == null
+    ? { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
+    : exCommon.normalizeFontDefinition(definition.style.font.words)
 
   const font = new FontFace('words', 'url(' + encodeURI(wordsFont.path) + ')')
   document.fonts.add(font)
-  WordCloudOptions.fontFamily = 'words'
+  // The cloud is drawn on a canvas, which can't read CSS variables, so name the fallback font
+  WordCloudOptions.fontFamily = "words, 'Noto Sans', sans-serif"
   WordCloudOptions.fontWeight = wordsFont.axes?.wght ?? 400
 
   root.style.setProperty('--prompt-font-adjust', definition?.style?.text_size?.prompt ?? 0)
