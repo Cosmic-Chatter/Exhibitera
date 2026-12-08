@@ -231,17 +231,27 @@ body {
 #logoRegion {
     height: 100%;
 }
+/* Draw the arrows from the bundled Bootstrap Icons font, so they look the same on every
+   platform. */
+.pageButton::before {
+    display: block;
+    font-family: bootstrap-icons;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    -webkit-font-smoothing: antialiased;
+}
 :dir(ltr) #nextPageButton::before {
-    content: '→';
+    content: '\f138'; /* bi-arrow-right */
 }
 :dir(rtl) #nextPageButton::before {
-    content: '←'; /* Flip the arrow when in right-to-left mode */
+    content: '\f12f'; /* bi-arrow-left: flip the arrow when in right-to-left mode */
 }
 :dir(ltr) #previousPageButton::before {
-    content: '←';
+    content: '\f12f'; /* bi-arrow-left */
 }
 :dir(rtl) #previousPageButton::before {
-    content: '→'; /* Flip the arrow when in right-to-left mode */
+    content: '\f138'; /* bi-arrow-right: flip the arrow when in right-to-left mode */
 }
 #resultsRow {
     padding-top: 2.5vh;
