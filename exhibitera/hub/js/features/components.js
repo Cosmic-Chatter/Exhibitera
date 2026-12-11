@@ -176,8 +176,10 @@ class BaseComponent {
     dropdownMenu.innerHTML = ''
     const thisUUID = this.uuid
     let numOptions = 0
-    // A new component hasn't set its permissions, so offer what it does for any that aren't set
-    const permissions = exUtilities.withPermissionDefaults(this?.permissions)
+    // Set default permissions, which are different for exhibit components and projectors/WoL
+    const permissions = this.type === 'exhibit_component'
+      ? exUtilities.withPermissionDefaults(this?.permissions)
+      : (this?.permissions ?? {})
 
     // Content editors may send commands too, as Hub allows them to
     if (permission === 'edit' || permission === 'edit_content') {

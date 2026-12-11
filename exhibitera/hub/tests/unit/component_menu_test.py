@@ -19,8 +19,11 @@ from exhibitera.hub.tests.unit.component_info_test import ADMIN
 pytestmark = page_scripts.needs_jsdom
 
 
-def use_menu(permissions: dict | None, click: str | None = None) -> dict:
-    """Show the menu for a component with the given permissions, and click the named action, if any."""
+def use_menu(permissions: dict | None, click: str | None = None, device: dict | None = None) -> dict:
+    """Show the menu for a component with the given permissions, and click the named action, if any.
+
+    Pass `device` to replace fields of the component's update, such as its class.
+    """
 
     component = {"class": "exhibitComponent", "uuid": "kiosk-1", "id": "Lobby kiosk", "groups": ["Default"],
                  "helperAddress": "http://kiosk.test", "api_level": 6.1, "ip_address": "10.0.0.5", "latency": 0,
@@ -29,6 +32,7 @@ def use_menu(permissions: dict | None, click: str | None = None) -> dict:
                  "description": ""}
     if permissions is None:
         del component["permissions"]
+    component.update(device or {})
     gallery = {"current_exhibit": "e1", "available_exhibits": [{"uuid": "e1", "name": "Main gallery"}],
                "exhibit_modified": False, "name": "Test gallery", "notifications": {}}
 
@@ -87,3 +91,21 @@ def test_restarting_and_powering_off_go_to_apps(action, path):
 
     assert result["errors"] == []
     assert result["sent"] == ["GET kiosk.test" + path]
+
+
+# The updates Hub sends for devices that aren't running Apps, with the permissions Hub gives them
+PROJECTOR = {"class": "projector", "protocol": "pjlink", "state": {"status": "ONLINE"}, "permissions": {"sleep": True}}
+WAKE_ON_LAN = {"class": "wolComponent", "mac_address": "00:11:22:33:44:55", "permissions": {"power_on": True}}
+
+
+@pytest.mark.parametrize("device, expected", [
+    pytest.param(PROJECTOR, ["Sleep display", "Wake display"], id="projector"),
+    pytest.param(WAKE_ON_LAN, ["Power on component"], id="wake on LAN"),
+])
+def test_other_devices_do_not_get_the_apps_defaults(device, expected):
+    """Refreshing and restarting are things Apps does, so projectors and Wake on LAN devices can't."""
+
+    result = use_menu(device["permissions"], device=device)
+
+    assert result["errors"] == []
+    assert result["actions"] == expected
