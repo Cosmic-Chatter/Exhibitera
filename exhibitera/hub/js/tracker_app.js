@@ -264,7 +264,58 @@ function buildLayout (definition) {
 
       case 'dropdown':
       {
-        const isMultiple = item?.multiple ?? false
+        if (item?.multiple ?? false) {
+          // A <select multiple> can't wrap long options, so use a list of checkboxes that
+          // opens from a button the size of a single-choice dropdown
+          const container = document.createElement('div')
+          container.classList = 'dropdown dropdown-checklist w-100'
+          container.setAttribute('id', item.uuid + '_input')
+          container.setAttribute('data-name', item.name)
+          container.setAttribute('data-required', item?.required === true)
+          container.setAttribute('data-multiple', 'true')
+          inputGroup.appendChild(container)
+
+          const toggle = document.createElement('button')
+          toggle.classList = 'form-select text-start'
+          toggle.setAttribute('type', 'button')
+          toggle.setAttribute('data-bs-toggle', 'dropdown')
+          toggle.setAttribute('aria-expanded', 'false')
+          container.appendChild(toggle)
+
+          const list = document.createElement('div')
+          list.classList = 'dropdown-menu w-100 px-3 py-2'
+          list.setAttribute('role', 'group')
+          container.appendChild(list)
+
+          // Stay open while choosing several options, and use fixed positioning so the
+          // page's hidden overflow can't clip the list
+          bootstrap.Dropdown.getOrCreateInstance(toggle, {
+            autoClose: 'outside',
+            popperConfig: (config) => ({ ...config, strategy: 'fixed' })
+          })
+          container.addEventListener('change', () => updateChecklistSummary(container))
+
+          for (const [i, optionText] of (item?.options ?? []).entries()) {
+            const check = document.createElement('div')
+            check.classList = 'form-check'
+            list.appendChild(check)
+
+            const box = document.createElement('input')
+            box.classList = 'form-check-input'
+            box.setAttribute('type', 'checkbox')
+            box.setAttribute('id', item.uuid + '_option_' + i)
+            box.value = optionText
+            check.appendChild(box)
+
+            const boxLabel = document.createElement('label')
+            boxLabel.classList = 'form-check-label'
+            boxLabel.setAttribute('for', box.id)
+            boxLabel.textContent = optionText
+            check.appendChild(boxLabel)
+          }
+          updateChecklistSummary(container)
+          break
+        }
 
         const select = document.createElement('select')
         inputGroup.appendChild(select)
@@ -273,14 +324,10 @@ function buildLayout (definition) {
         select.setAttribute('data-name', item.name)
         select.setAttribute('data-required', item?.required === true)
 
-        if (isMultiple) {
-          select.setAttribute('multiple', true)
-        } else {
-          // Add a blank option
-          const nullOption = document.createElement('option')
-          nullOption.value = ''
-          select.appendChild(nullOption)
-        }
+        // Add a blank option
+        const nullOption = document.createElement('option')
+        nullOption.value = ''
+        select.appendChild(nullOption)
 
         for (const optionText of item?.options ?? []) {
           select.appendChild(new Option(optionText))
@@ -473,15 +520,35 @@ function checkWidgets () {
     document.getElementById(input.id.replace(/_input$/, '_feedback')).textContent = problem
     if (problem !== '' && firstInvalid == null) firstInvalid = input
   }
-  firstInvalid?.focus()
+  // A checkbox list can't take focus itself, so focus the button that opens it
+  if (firstInvalid != null) (firstInvalid.querySelector('button') ?? firstInvalid).focus()
   return firstInvalid == null
+}
+
+function updateChecklistSummary (container) {
+  // Show the options chosen in a multiple-choice dropdown on the button that opens its list
+
+  const chosen = dropdownSelection(container)
+  const toggle = container.querySelector('button')
+  toggle.textContent = chosen.length > 0 ? chosen.join(', ') : 'Select options'
+  toggle.classList.toggle('text-body-secondary', chosen.length === 0)
+  toggle.title = chosen.join('\n')
+}
+
+function dropdownSelection (el) {
+  // Return the chosen options of a dropdown widget: a <select>, or a list of checkboxes when several can be chosen
+
+  if (el.tagName === 'SELECT') {
+    return [...el.selectedOptions].map((opt) => opt.value || opt.text).filter((value) => value !== '')
+  }
+  return [...el.querySelectorAll('input:checked')].map((box) => box.value)
 }
 
 function widgetProblem (input) {
   // Return why the given input can't be saved, or '' if it can
 
-  const empty = input.tagName === 'SELECT'
-    ? ![...input.options].some((opt) => opt.selected && (opt.value || opt.text))
+  const empty = dropdownList.includes(input)
+    ? dropdownSelection(input).length === 0
     : input.value.trim() === ''
   if (empty) return input.getAttribute('data-required') === 'true' ? 'Required' : ''
 
@@ -508,7 +575,12 @@ function clearInput () {
     setCounter(item, 0)
   })
   dropdownList.forEach(item => {
-    item.value = ''
+    if (item.tagName === 'SELECT') {
+      item.value = ''
+    } else {
+      item.querySelectorAll('input').forEach((box) => { box.checked = false })
+      updateChecklistSummary(item)
+    }
   })
 
   numberList.forEach(item => {
@@ -586,16 +658,8 @@ function sendData () {
   })
   dropdownList.forEach(item => {
     const name = item.getAttribute('data-name')
-    let result = []
-
-    for (const opt of item.options) {
-      if (opt.selected) {
-        result.push(opt.value || opt.text)
-      }
-    }
-    if (item.getAttribute('multiple') == null) result = result[0]
-
-    resultDict[name] = result
+    const selection = dropdownSelection(item)
+    resultDict[name] = item.getAttribute('data-multiple') === 'true' ? selection : (selection[0] ?? '')
   })
 
   numberList.forEach(item => {

@@ -34,6 +34,23 @@
       .timer-view {
         font-family: monospace;
       }
+      /* Multiple-choice dropdowns: a one-line button showing the choices, which opens a
+         scrolling list of checkboxes whose long options wrap */
+      .dropdown-checklist > .form-select {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dropdown-checklist.is-invalid > .form-select {
+        border-color: var(--bs-form-invalid-border-color);
+      }
+      .dropdown-checklist > .dropdown-menu {
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      .dropdown-checklist .form-check {
+        margin-bottom: 0.25em;
+      }
     </style>
 
     <title>Flexible Tracker</title>
