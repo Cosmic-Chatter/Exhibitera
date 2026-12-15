@@ -1,6 +1,7 @@
 /* global bootstrap */
 
 import * as exUtilities from '../../../common/utilities.js'
+import { DataSubsetModal } from '../../../common/data_subset.js'
 import * as exTools from '../tools.js'
 
 export async function getAvailableTemplates () {
@@ -15,23 +16,37 @@ export async function getAvailableTemplates () {
 }
 
 export function getAvailableTrackerData (complete) {
-  // Ask Hub to send a list of availble data files
-  // Pass a function and it will be called with the list as the
-  // only parameter
+  // Ask Hub to send a list of the collected data. Pass a function and it will be called
+  // with the response, which lists datasets by ID and files stored by name.
 
   exTools.makeServerRequest({
     method: 'GET',
-    endpoint: '/data/list'
+    endpoint: '/datasets/list'
   })
     .then((response) => {
       if (!response?.success) {
-        console.log('Error retrieving tracker data list:', response.reason)
+        console.log('Error retrieving tracker data list:', response?.reason)
         return
       }
       if (typeof complete === 'function') {
-        complete(response.data)
+        complete(response)
       }
     })
+}
+
+function selectedTrackerData () {
+  // Return the details of the data chosen in the trackerDataSelect, or null if none is chosen
+
+  const option = document.getElementById('trackerDataSelect').selectedOptions[0]
+  if (option == null) return null
+  return { kind: option.dataset.kind, id: option.dataset.id, name: option.dataset.name }
+}
+
+function trackerDataEndpoint (data) {
+  // Datasets are found by ID. Files stored by name, such as those from the Core API, by name.
+
+  if (data.kind === 'file') return '/data/' + encodeURIComponent(data.name)
+  return '/datasets/' + data.kind + '/' + encodeURIComponent(data.id)
 }
 
 export async function loadTemplate (uuid) {
@@ -44,50 +59,67 @@ export async function loadTemplate (uuid) {
   return response.template
 }
 
-export function downloadTrackerData (name) {
-  // Ask the server to send the data for the currently selected tracker as a CSV
-  // and initiate a download.
+export function downloadTrackerData () {
+  // Download all of the selected data as a CSV.
 
+  const data = selectedTrackerData()
+  if (data == null) return
   exTools.makeServerRequest({
     method: 'GET',
-    endpoint: '/data/' + name + '/csv'
+    endpoint: trackerDataEndpoint(data) + '/csv'
   })
     .then((result) => {
-      if (result?.success) {
-        // Convert the text to a file and initiate download
-        const fileBlob = new Blob([result.csv], {
-          type: 'text/plain'
-        })
-        const a = document.createElement('a')
-        a.href = window.URL.createObjectURL(fileBlob)
-        a.download = name + '.csv'
-        a.click()
-      }
+      if (result?.success) saveTrackerDataCSV(result, data.name)
     })
+}
+
+function saveTrackerDataCSV (result, name) {
+  // Download the CSV in the given reply from Hub. Hub names the file, so it doesn't include characters that
+  // aren't allowed.
+
+  const fileBlob = new Blob([result.csv], {
+    type: 'text/plain'
+  })
+  const a = document.createElement('a')
+  a.href = window.URL.createObjectURL(fileBlob)
+  a.download = result.filename ?? name + '.csv'
+  a.click()
+}
+
+// Downloads part of the selected data: the records in a time range, with chosen columns
+export const trackerDataSubsetModal = new DataSubsetModal({
+  prefix: 'trackerDataSubset',
+  modalId: 'downloadTrackerDataSubsetModal',
+  request: (endpoint) => exTools.makeServerRequest({ method: 'GET', endpoint }),
+  save: saveTrackerDataCSV
+})
+
+export function showDownloadTrackerDataSubsetModal () {
+  // Show the modal for downloading part of the selected data.
+
+  const data = selectedTrackerData()
+  if (data == null) return
+  trackerDataSubsetModal.show(trackerDataEndpoint(data), data.name)
 }
 
 function populateWidgetProperties (widgetDef) {
   // Create HTML representation of widget properties to aid editing from the modal.
 
-  // Recolor the widget name to indicate which we are editing
-  for (const el of document.querySelectorAll('.widget-header')) {
-    el.classList.remove('text-info')
-    el.classList.add('text-light')
-  }
-  const nameField = document.getElementById('editTrackerWidgetNameField_' + widgetDef.uuid)
-  nameField.classList.add('text-info')
-  nameField.classList.remove('text-light')
-
   const propsToEdit = ['name', 'label']
 
-  if (widgetDef.type === 'dropdown') {
-    propsToEdit.push('multiple', 'options')
+  // Counters, sliders, and timers always have a value, so only the other widgets can be required
+  if (widgetDef.type === 'counter') {
+    propsToEdit.push('counter_max')
+  } else if (widgetDef.type === 'dropdown') {
+    propsToEdit.push('multiple', 'options', 'required')
+  } else if (widgetDef.type === 'number') {
+    propsToEdit.push('number_limits', 'required')
   } else if (widgetDef.type === 'slider') {
-    propsToEdit.push('slider')
+    propsToEdit.push('slider', 'slider_labels')
   } else if (widgetDef.type === 'text') {
-    propsToEdit.push('lines')
+    propsToEdit.push('lines', 'required')
   } else if (widgetDef.type === 'timer') {
-    propsToEdit.push('exclusive')
+    propsToEdit.push('exclusive', 'record_start_time')
   }
 
   const propsDiv = document.getElementById('editTrackerTemplatePropertiesDiv')
@@ -182,28 +214,27 @@ function populateWidgetProperties (widgetDef) {
       div2.appendChild(label2)
     } else if (prop === 'options') {
       const label = document.createElement('label')
+      label.classList = 'form-label'
       label.innerHTML = 'Options'
-      label.setAttribute('for', 'editTrackerTemplateOptions_' + widgetDef.uuid)
       propsDiv.appendChild(label)
 
-      const hint = document.createElement('div')
-      hint.classList = 'fst-italic mb-2'
-      hint.innerHTML = 'Separate each option with a comma.'
-      propsDiv.appendChild(hint)
-
-      const input = document.createElement('input')
-      input.classList = 'form-control mb-2'
-      input.setAttribute('id', 'editTrackerTemplateOptions_' + widgetDef.uuid)
-      let optionStr = ''
-      for (const option of widgetDef.options) {
-        optionStr += option + ', '
+      // One row per option, so options can contain commas, and can be moved and removed
+      const list = document.createElement('div')
+      list.setAttribute('id', 'editTrackerTemplateOptions_' + widgetDef.uuid)
+      propsDiv.appendChild(list)
+      for (const option of widgetDef?.options ?? []) {
+        list.appendChild(createOptionRow(widgetDef.uuid, list, option))
       }
-      optionStr = optionStr.slice(0, -2) // Remove trailing ', '
-      input.value = optionStr
-      input.addEventListener('change', (ev) => {
-        editTrackerTemplateUpdateProperty(widgetDef.uuid, prop, ev.target.value)
+      updateOptionButtons(list)
+
+      const addButton = document.createElement('button')
+      addButton.classList = 'btn btn-info btn-sm w-100 mb-2'
+      addButton.setAttribute('id', 'editTrackerTemplateAddOption_' + widgetDef.uuid)
+      addButton.textContent = 'Add option'
+      addButton.addEventListener('click', () => {
+        addOptionRow(widgetDef.uuid, list)
       })
-      propsDiv.appendChild(input)
+      propsDiv.appendChild(addButton)
     } else if (prop === 'slider') {
       const label = document.createElement('label')
       label.classList = 'form-label'
@@ -221,7 +252,7 @@ function populateWidgetProperties (widgetDef) {
 
         const label = document.createElement('label')
         label.setAttribute('for', 'editTrackerTemplateSlider' + field + widgetDef.uuid)
-        label.innerHTML = field
+        label.textContent = field
         col.appendChild(label)
 
         const input = document.createElement('input')
@@ -237,6 +268,119 @@ function populateWidgetProperties (widgetDef) {
         })
         col.appendChild(input)
       }
+    } else if (prop === 'slider_labels') {
+      const row = document.createElement('div')
+      row.classList = 'row mt-2 mb-2'
+      propsDiv.appendChild(row)
+
+      // Optional text shown under each end of the slider, such as "Not at all" and "Very much"
+      for (const [field, key, text] of [['MinLabel', 'min_label', 'Low end label'], ['MaxLabel', 'max_label', 'High end label']]) {
+        const col = document.createElement('div')
+        col.classList = 'col-6'
+        row.appendChild(col)
+
+        const label = document.createElement('label')
+        label.setAttribute('for', 'editTrackerTemplateSlider' + field + widgetDef.uuid)
+        label.textContent = text
+        col.appendChild(label)
+
+        const input = document.createElement('input')
+        input.classList = 'form-control'
+        input.setAttribute('id', 'editTrackerTemplateSlider' + field + widgetDef.uuid)
+        input.value = widgetDef?.[key] ?? ''
+        input.addEventListener('change', (ev) => {
+          editTrackerTemplateUpdateProperty(widgetDef.uuid, key, ev.target.value)
+        })
+        col.appendChild(input)
+      }
+    } else if (prop === 'counter_max') {
+      const label = document.createElement('label')
+      label.classList = 'form-label'
+      label.setAttribute('for', 'editTrackerTemplateCounterMax' + widgetDef.uuid)
+      label.innerHTML = `
+      Maximum
+      <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="The counter can't go above this. Leave it blank for no maximum." style="font-size: 0.55em; color: black">?</span>
+      `
+      propsDiv.appendChild(label)
+
+      const input = document.createElement('input')
+      input.classList = 'form-control mb-2'
+      input.setAttribute('id', 'editTrackerTemplateCounterMax' + widgetDef.uuid)
+      input.setAttribute('type', 'number')
+      input.setAttribute('min', 1)
+      input.setAttribute('step', 1)
+      input.value = widgetDef?.max ?? ''
+      input.addEventListener('change', (ev) => {
+        // A blank maximum means no maximum
+        const value = ev.target.value.trim() === '' ? null : Math.max(1, Math.round(Number(ev.target.value)))
+        editTrackerTemplateUpdateProperty(widgetDef.uuid, 'max', value)
+      })
+      propsDiv.appendChild(input)
+    } else if (prop === 'number_limits') {
+      const label = document.createElement('label')
+      label.classList = 'form-label'
+      label.innerHTML = `
+      Limits
+      <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Records with a number outside these limits can't be saved. Leave a limit blank for no limit." style="font-size: 0.55em; color: black">?</span>
+      `
+      propsDiv.appendChild(label)
+
+      const row = document.createElement('div')
+      row.classList = 'row mb-2'
+      propsDiv.appendChild(row)
+
+      for (const [field, key] of [['Min', 'min'], ['Max', 'max']]) {
+        const col = document.createElement('div')
+        col.classList = 'col-6'
+        row.appendChild(col)
+
+        const label = document.createElement('label')
+        label.setAttribute('for', 'editTrackerTemplateNumber' + field + widgetDef.uuid)
+        label.textContent = field
+        col.appendChild(label)
+
+        const input = document.createElement('input')
+        input.classList = 'form-control'
+        input.setAttribute('id', 'editTrackerTemplateNumber' + field + widgetDef.uuid)
+        input.setAttribute('type', 'number')
+        input.value = widgetDef?.[key] ?? ''
+        input.addEventListener('change', (ev) => {
+          // A blank limit means no limit
+          const value = ev.target.value.trim() === '' ? null : Number(ev.target.value)
+          editTrackerTemplateUpdateProperty(widgetDef.uuid, key, value)
+        })
+        col.appendChild(input)
+      }
+    } else if (prop === 'required') {
+      const div = document.createElement('div')
+      div.classList = 'form-check mb-2'
+      propsDiv.appendChild(div)
+
+      const input = document.createElement('input')
+      input.classList = 'form-check-input'
+      input.setAttribute('id', 'editTrackerTemplateRequired_' + widgetDef.uuid)
+      input.setAttribute('type', 'checkbox')
+      input.checked = widgetDef?.required === true
+      input.addEventListener('change', (ev) => {
+        editTrackerTemplateUpdateProperty(widgetDef.uuid, prop, ev.target.checked)
+      })
+      div.appendChild(input)
+
+      const label = document.createElement('label')
+      label.classList = 'form-check-label'
+      label.setAttribute('for', 'editTrackerTemplateRequired_' + widgetDef.uuid)
+      label.textContent = 'Required'
+      div.appendChild(label)
+
+      const hint = document.createElement('span')
+      hint.classList = 'badge bg-info ms-1 align-middle'
+      hint.setAttribute('data-bs-toggle', 'tooltip')
+      hint.setAttribute('data-bs-placement', 'top')
+      hint.setAttribute('title', 'Records can\'t be saved until this is filled in.')
+      hint.style.fontSize = '0.55em'
+      hint.style.color = 'black'
+      hint.textContent = '?'
+      label.appendChild(hint)
     } else if (prop === 'lines') {
       const label = document.createElement('label')
       label.classList = 'form-label'
@@ -312,158 +456,320 @@ function populateWidgetProperties (widgetDef) {
       label2.innerHTML = 'False'
       label2.setAttribute('for', 'editTrackerTemplateExclusiveFalse_' + widgetDef.uuid)
       div2.appendChild(label2)
+    } else if (prop === 'record_start_time') {
+      const div = document.createElement('div')
+      div.classList = 'form-check mb-2'
+      propsDiv.appendChild(div)
+
+      const input = document.createElement('input')
+      input.classList = 'form-check-input'
+      input.setAttribute('id', 'editTrackerTemplateRecordStartTime_' + widgetDef.uuid)
+      input.setAttribute('type', 'checkbox')
+      input.checked = widgetDef?.record_start_time === true
+      input.addEventListener('change', (ev) => {
+        editTrackerTemplateUpdateProperty(widgetDef.uuid, prop, ev.target.checked)
+      })
+      div.appendChild(input)
+
+      const label = document.createElement('label')
+      label.classList = 'form-check-label'
+      label.setAttribute('for', 'editTrackerTemplateRecordStartTime_' + widgetDef.uuid)
+      label.textContent = 'Record start time'
+      div.appendChild(label)
+
+      const hint = document.createElement('span')
+      hint.classList = 'badge bg-info ms-1 align-middle'
+      hint.setAttribute('data-bs-toggle', 'tooltip')
+      hint.setAttribute('data-bs-placement', 'top')
+      hint.setAttribute('title', 'Also record when this timer is first started, as "<timer name> (Start time)". Stopping and restarting the timer doesn\'t change it.')
+      hint.style.fontSize = '0.55em'
+      hint.style.color = 'black'
+      hint.textContent = '?'
+      label.appendChild(hint)
     }
   }
 
   // Enable all tooltips
   const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
-  const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+  tooltipTriggerList.forEach((el) => bootstrap.Tooltip.getOrCreateInstance(el))
+}
+
+function createOptionRow (uuid, list, value = '') {
+  // Create a row for editing one dropdown option, with buttons to move and remove it.
+
+  const row = document.createElement('div')
+  row.classList = 'tracker-option-row input-group input-group-sm mb-1'
+
+  const input = document.createElement('input')
+  input.classList = 'form-control'
+  input.setAttribute('aria-label', 'Option')
+  input.value = value
+  input.addEventListener('change', () => saveOptionRows(uuid, list))
+  input.addEventListener('keydown', (ev) => {
+    // Enter adds the next option, as in a list
+    if (ev.key !== 'Enter') return
+    ev.preventDefault()
+    saveOptionRows(uuid, list)
+    addOptionRow(uuid, list, row)
+  })
+  row.appendChild(input)
+
+  for (const [action, text, color, label] of [['up', '▲', 'btn-info', 'Move up'], ['down', '▼', 'btn-info', 'Move down'], ['remove', '×', 'btn-danger', 'Remove']]) {
+    const button = document.createElement('button')
+    button.classList = 'btn ' + color
+    button.setAttribute('data-option-action', action)
+    button.setAttribute('aria-label', label)
+    button.textContent = text
+    button.addEventListener('click', () => {
+      if (action === 'up' && row.previousElementSibling) row.previousElementSibling.before(row)
+      if (action === 'down' && row.nextElementSibling) row.nextElementSibling.after(row)
+      if (action === 'remove') row.remove()
+      updateOptionButtons(list)
+      saveOptionRows(uuid, list)
+    })
+    row.appendChild(button)
+  }
+  return row
+}
+
+function addOptionRow (uuid, list, after = null) {
+  // Add an empty option row, after the given row or at the end, and focus it.
+
+  const row = createOptionRow(uuid, list)
+  if (after) after.after(row)
+  else list.appendChild(row)
+  updateOptionButtons(list)
+  row.querySelector('input').focus()
+}
+
+function updateOptionButtons (list) {
+  // The first option can't move up, and the last can't move down
+
+  const rows = [...list.querySelectorAll('.tracker-option-row')]
+  rows.forEach((row, index) => {
+    row.querySelector('[data-option-action="up"]').disabled = index === 0
+    row.querySelector('[data-option-action="down"]').disabled = index === rows.length - 1
+  })
+}
+
+function saveOptionRows (uuid, list) {
+  // Save the options in the order they're listed. Blank rows aren't saved.
+
+  const options = [...list.querySelectorAll('.tracker-option-row input')]
+    .map((input) => input.value.trim())
+    .filter(Boolean)
+  editTrackerTemplateUpdateProperty(uuid, 'options', options)
 }
 
 function editTrackerTemplateUpdateProperty (uuid, property, value) {
   // Update the given property for the widget specified by the uuid.
 
-  if (property === 'name') {
-    document.getElementById('editTrackerWidgetNameField_' + uuid).innerHTML = value
+  const template = getEditedTemplate()
+  // null removes the property, such as a number limit left blank
+  if (value === null) {
+    delete template.widgets[uuid][property]
+  } else {
+    template.widgets[uuid][property] = value
   }
-  if (property === 'options') {
-    value = value.split(',').map(s => s.trim()).filter(Boolean)
-  }
+  setEditedTemplate(template)
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const template = JSON.parse(modal.dataset.template)
-
-  template.widgets[uuid][property] = value
-
-  // Update the data attribute with the updated template
-  modal.dataset.template = JSON.stringify(template)
+  // The list shows each widget's name
+  if (property === 'name') rebuildTrackerWidgetList()
 }
 
-export function populateEditTrackerTemplateCurrentLayout (template) {
-  // Take the current template dictionary and render a set of buttons
+// Template editor
+//
+// Templates are edited in the Analytics tab, beside a preview of the tracker that shows unsaved changes.
 
-  const modal = document.getElementById('editTrackerTemplateModal')
+const WIDGET_TYPE_NAMES = {
+  counter: 'Counter',
+  dropdown: 'Dropdown',
+  number: 'Number',
+  slider: 'Slider',
+  text: 'Text',
+  timer: 'Timer'
+}
 
-  const currentLayoutDiv = document.getElementById('editTrackerTemplateModalCurrentLayout')
-  currentLayoutDiv.innerHTML = ''
+// The preview is an iPad-sized page in landscape, so the tracker uses its tablet layout
+const PREVIEW_SIZE = { width: 1024, height: 768 }
 
-  for (const widgetUUID of template.widget_order) {
-    const widgetDef = template.widgets[widgetUUID]
+function scaleTrackerPreview () {
+  // Scale the iPad-sized preview to fit its column.
+
+  const frame = document.getElementById('trackerTemplatePreviewFrame')
+  if (frame.clientWidth === 0) return // Not shown yet
+  document.getElementById('trackerTemplatePreview').style.transform = `scale(${frame.clientWidth / PREVIEW_SIZE.width})`
+}
+
+function trackerTemplateHasUnsavedChanges () {
+  // Return true if the template being edited has changed since it was opened or last saved.
+
+  const editor = document.getElementById('trackerTemplateEditor')
+  if (editor.style.display === 'none' || editor.dataset.template == null) return false
+  return editor.dataset.template !== editor.dataset.savedTemplate
+}
+
+function confirmDiscardTrackerChanges () {
+  // Before the template being edited is closed or replaced, ask whether to discard any unsaved changes.
+  // Return a Promise that resolves true if there are no unsaved changes or the person discards them.
+
+  if (!trackerTemplateHasUnsavedChanges()) return Promise.resolve(true)
+
+  document.getElementById('trackerUnsavedChangesTemplateName').textContent = getEditedTemplate().name
+  const modal = document.getElementById('trackerUnsavedChangesModal')
+  const discardButton = document.getElementById('trackerUnsavedChangesDiscardButton')
+  const keepButton = document.getElementById('trackerUnsavedChangesKeepButton')
+
+  return new Promise((resolve) => {
+    let discard = false
+    const onDiscard = () => {
+      discard = true
+      exUtilities.hideModal(modal)
+    }
+    const onKeep = () => exUtilities.hideModal(modal)
+    discardButton.addEventListener('click', onDiscard)
+    keepButton.addEventListener('click', onKeep)
+
+    // Closing the dialog any other way keeps editing
+    modal.addEventListener('hidden.bs.modal', () => {
+      discardButton.removeEventListener('click', onDiscard)
+      keepButton.removeEventListener('click', onKeep)
+      resolve(discard)
+    }, { once: true })
+    exUtilities.showModal(modal)
+  })
+}
+
+// The tracker page also uses this module, so only set up the editor on the console, where it exists
+if (document.getElementById('trackerTemplateEditor') != null) {
+  window.addEventListener('resize', scaleTrackerPreview)
+  new ResizeObserver(scaleTrackerPreview).observe(document.getElementById('trackerTemplatePreviewFrame'))
+
+  // Ask before leaving the page with unsaved changes. The browser shows its own message.
+  window.addEventListener('beforeunload', (event) => {
+    if (trackerTemplateHasUnsavedChanges()) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+  })
+}
+
+function getEditedTemplate () {
+  // Return the template being edited, including unsaved changes.
+
+  return JSON.parse(document.getElementById('trackerTemplateEditor').dataset.template)
+}
+
+function setEditedTemplate (template) {
+  // Store the template being edited and show the change in the preview.
+
+  document.getElementById('trackerTemplateEditor').dataset.template = JSON.stringify(template)
+  updateTrackerPreview()
+}
+
+function updateTrackerPreview () {
+  // Send the template being edited to the preview, which shows it without saving anything.
+
+  const editor = document.getElementById('trackerTemplateEditor')
+  if (editor.dataset.template == null) return
+
+  const preview = document.getElementById('trackerTemplatePreview')
+  preview.contentWindow?.postMessage({ type: 'trackerPreview', template: getEditedTemplate() }, window.location.origin)
+}
+
+export async function showTrackerTemplateEditor (uuid = '', { askFirst = true } = {}) {
+  // Open the given template, or the one chosen in the template list, for editing in the Analytics tab.
+  // Set askFirst = false if the person has already been asked about unsaved changes.
+
+  if (uuid === '') uuid = document.getElementById('trackerTemplateSelect').value
+  if (uuid === '') return
+  if (askFirst && !(await confirmDiscardTrackerChanges())) return
+
+  const template = await loadTemplate(uuid)
+  if (template == null) return
+
+  const editor = document.getElementById('trackerTemplateEditor')
+  editor.dataset.template = JSON.stringify(template)
+  editor.dataset.savedTemplate = editor.dataset.template
+  document.getElementById('trackerTemplateEditorNameInput').value = template.name
+  document.getElementById('editTrackerTemplateGuestFacingCheckbox').checked = template?.guest_facing === true
+
+  // Load the preview the first time the editor opens, and send it the template once it has loaded
+  const preview = document.getElementById('trackerTemplatePreview')
+  if (!preview.getAttribute('src')) {
+    preview.addEventListener('load', updateTrackerPreview)
+    preview.setAttribute('src', 'tracker.html?preview=true')
+  }
+
+  editor.style.display = ''
+  scaleTrackerPreview()
+  selectTrackerWidget(template.widget_order[0] ?? null)
+  updateTrackerPreview()
+}
+
+export async function closeTrackerTemplateEditor ({ askFirst = true } = {}) {
+  // Hide the template editor, first asking whether to discard any unsaved changes.
+  // Set askFirst = false to close without asking, such as when the template has been deleted.
+
+  if (askFirst && !(await confirmDiscardTrackerChanges())) return
+  document.getElementById('trackerTemplateEditor').style.display = 'none'
+}
+
+function rebuildTrackerWidgetList () {
+  // Show a button for each widget in the template being edited, highlighting the selected one.
+
+  const template = getEditedTemplate()
+  const list = document.getElementById('trackerWidgetList')
+  const selected = list.dataset.selected ?? ''
+  list.innerHTML = ''
+
+  for (const uuid of template.widget_order) {
+    const widget = template.widgets[uuid]
 
     const col = document.createElement('div')
-    col.classList = 'col-12 col-md-6 col-lg-4 mt-2 w-100'
+    col.classList = 'col'
+    list.appendChild(col)
 
-    const widget = document.createElement('div')
-    widget.classList = 'mx-1'
-    col.appendChild(widget)
-
-    const row1 = document.createElement('div')
-    row1.classList = 'row'
-    widget.appendChild(row1)
-
-    const nameCol = document.createElement('div')
-    nameCol.classList = 'col-12 bg-secondary rounded-top'
-    row1.appendChild(nameCol)
-
-    const name = document.createElement('div')
-    name.classList = ' text-light w-100 text-center font-weight-bold widget-header'
-    name.setAttribute('id', 'editTrackerWidgetNameField_' + widgetDef.uuid)
-    name.innerHTML = widgetDef.name
-    nameCol.appendChild(name)
-
-    const row2 = document.createElement('div')
-    row2.classList = 'row'
-    widget.appendChild(row2)
-
-    const editCol = document.createElement('div')
-    editCol.classList = 'col-4 mx-0 px-0'
-    row2.appendChild(editCol)
-
-    const edit = document.createElement('div')
-    edit.classList = 'text-light bg-primary w-100 h-100 justify-content-center d-flex ps-1'
-    edit.style.borderBottomLeftRadius = '0.25rem'
-    edit.innerHTML = 'Edit'
-    edit.style.cursor = 'pointer'
-    edit.addEventListener('click', function () {
-      // Get the latest template in case of changes
-      const newTemplate = JSON.parse(modal.dataset.template)
-
-      populateWidgetProperties(newTemplate.widgets[widgetDef.uuid])
+    const button = document.createElement('button')
+    button.classList = 'btn btn-outline-primary w-100 text-break'
+    if (uuid === selected) button.classList.add('active')
+    button.textContent = widget.name || WIDGET_TYPE_NAMES[widget.type]
+    button.setAttribute('title', WIDGET_TYPE_NAMES[widget.type] ?? '')
+    button.addEventListener('click', () => {
+      selectTrackerWidget(uuid)
     })
-    editCol.appendChild(edit)
-
-    const leftCol = document.createElement('div')
-    leftCol.classList = 'col-2 mx-0 px-0'
-    row2.appendChild(leftCol)
-
-    const left = document.createElement('div')
-    left.classList = 'text-light bg-info w-100 h-100 justify-content-center d-flex'
-    left.innerHTML = '▲'
-    left.style.cursor = 'pointer'
-
-    left.addEventListener('click', function () { editTrackerTemplateModalMoveWidget(widgetDef.uuid, -1) })
-    leftCol.appendChild(left)
-
-    const rightCol = document.createElement('div')
-    rightCol.classList = 'col-2 mx-0 px-0'
-    row2.appendChild(rightCol)
-
-    const right = document.createElement('div')
-    right.classList = 'text-light bg-info w-100 h-100 justify-content-center d-flex pe-1'
-    right.innerHTML = '▼'
-    right.style.cursor = 'pointer'
-    right.addEventListener('click', function () { editTrackerTemplateModalMoveWidget(widgetDef.uuid, 1) })
-    rightCol.appendChild(right)
-
-    const deleteCol = document.createElement('div')
-    deleteCol.classList = 'col-4 mx-0 px-0'
-    row2.appendChild(deleteCol)
-
-    const deleteButton = document.createElement('div')
-    deleteButton.classList = 'text-light bg-danger w-100 h-100 justify-content-center d-flex pe-1'
-    deleteButton.style.borderBottomRightRadius = '0.25rem'
-    deleteButton.innerHTML = 'Delete'
-    deleteButton.style.cursor = 'pointer'
-    deleteButton.addEventListener('click', function () { editTrackerTemplateModalDeleteWidget(widgetDef.uuid) })
-    deleteCol.appendChild(deleteButton)
-
-    currentLayoutDiv.appendChild(col)
+    col.appendChild(button)
   }
+
+  document.getElementById('trackerWidgetListEmpty').style.display = template.widget_order.length === 0 ? 'block' : 'none'
 }
 
-function editTrackerTemplateModalMoveWidget (uuid, dir) {
-  // Reorder the dictionary of widgets, moving the given uuid the specified number
-  // of places
+function selectTrackerWidget (uuid) {
+  // Show the given widget's properties for editing, or hide the properties if uuid is null.
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const template = JSON.parse(modal.dataset.template)
+  document.getElementById('trackerWidgetList').dataset.selected = uuid ?? ''
+  rebuildTrackerWidgetList()
 
-  const uuidIndex = template.widget_order.indexOf(uuid)
-  if (dir === -1 && uuidIndex === 0) return
-  if (dir === 1 && uuidIndex === template.widget_order.length - 1) return
-
-  // Save the other value to swap them
-  const otherUuid = template.widget_order[uuidIndex + dir]
-  template.widget_order[uuidIndex + dir] = uuid
-  template.widget_order[uuidIndex] = otherUuid
-
-  // Update the data attribute with the updated template
-  modal.dataset.template = JSON.stringify(template)
-  populateEditTrackerTemplateCurrentLayout(template)
+  const editPane = document.getElementById('trackerWidgetEditPane')
+  if (uuid == null) {
+    editPane.style.display = 'none'
+    document.getElementById('editTrackerTemplatePropertiesDiv').innerHTML = ''
+    return
+  }
+  editPane.style.display = 'block'
+  populateWidgetProperties(getEditedTemplate().widgets[uuid])
 }
 
-export function editTrackerTemplateModalAddWidget (name, type) {
-  // Create a new widget with the given name and add it to the template.
+export function addTrackerWidget (type) {
+  // Add a new widget of the given type to the end of the template and select it.
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const template = JSON.parse(modal.dataset.template)
-
+  const template = getEditedTemplate()
   const widgetUUID = exUtilities.uuid()
 
   template.widget_order.push(widgetUUID)
   const widgetDef = {
     label: '',
-    name,
+    name: 'New ' + WIDGET_TYPE_NAMES[type],
     type,
     uuid: widgetUUID
   }
@@ -479,29 +785,45 @@ export function editTrackerTemplateModalAddWidget (name, type) {
     widgetDef.lines = 5
   } else if (type === 'timer') {
     widgetDef.exclusive = false
+    widgetDef.record_start_time = false
   }
   template.widgets[widgetUUID] = widgetDef
 
-  // Update the data attribute with the updated template
-  modal.dataset.template = JSON.stringify(template)
-  populateEditTrackerTemplateCurrentLayout(template)
+  setEditedTemplate(template)
+  selectTrackerWidget(widgetUUID)
 }
 
-function editTrackerTemplateModalDeleteWidget (uuid) {
-  // Delete the given widget and shift focus to the neighboring one
+export function moveSelectedTrackerWidget (dir) {
+  // Move the selected widget the given number of places: -1 for up, 1 for down.
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const template = JSON.parse(modal.dataset.template)
+  const uuid = document.getElementById('trackerWidgetList').dataset.selected
+  if (!uuid) return
 
+  const template = getEditedTemplate()
+  const index = template.widget_order.indexOf(uuid)
+  const newIndex = index + dir
+  if (index === -1 || newIndex < 0 || newIndex >= template.widget_order.length) return
+
+  template.widget_order[index] = template.widget_order[newIndex]
+  template.widget_order[newIndex] = uuid
+
+  setEditedTemplate(template)
+  rebuildTrackerWidgetList()
+}
+
+export function deleteSelectedTrackerWidget () {
+  // Delete the selected widget and select the one after it, or before it if it was last.
+
+  const uuid = document.getElementById('trackerWidgetList').dataset.selected
+  if (!uuid) return
+
+  const template = getEditedTemplate()
+  const index = template.widget_order.indexOf(uuid)
   template.widget_order = template.widget_order.filter(item => item !== uuid)
   delete template.widgets[uuid]
 
-  modal.dataset.template = JSON.stringify(template)
-
-  const newCurrentWidgetUUID = template.widget_order[0]
-  populateEditTrackerTemplateCurrentLayout(template)
-
-  populateWidgetProperties(template.widgets[newCurrentWidgetUUID])
+  setEditedTemplate(template)
+  selectTrackerWidget(template.widget_order[index] ?? template.widget_order[index - 1] ?? null)
 }
 
 export function populateTrackerTemplateSelect (templateList) {
@@ -517,67 +839,58 @@ export function populateTrackerTemplateSelect (templateList) {
   }
 }
 
-export async function showEditTrackerTemplateModal (templateToLoad = '') {
-  // Retrieve the currently-selected layout and use it to configure the editTrackerTemplateModal
+export function renameTrackerTemplate (name) {
+  // Change the name of the template being edited. Data are stored by the template's UUID, so they stay
+  // together when it's renamed.
 
-  if (templateToLoad === '') {
-    templateToLoad = document.getElementById('trackerTemplateSelect').value
-  }
-
-  const template = await loadTemplate(templateToLoad)
-  _showEditTrackerTemplateModal(template)
+  const template = getEditedTemplate()
+  template.name = name
+  setEditedTemplate(template)
 }
 
-function _showEditTrackerTemplateModal (template) {
-  // Set the provided template in the data attributes, reset all the fields,
-  // and show the modal
+export async function saveTrackerTemplate () {
+  // Save the template being edited, and show on the Save button whether it worked.
 
-  document.getElementById('editTrackerTemplateModalTitle').innerHTML = 'Edit template: ' + template.name
-  document.getElementById('editTrackerTemplatePropertiesDiv').innerHTML = ''
+  const template = getEditedTemplate()
+  const button = document.getElementById('trackerTemplateEditorSaveButton')
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  modal.dataset.template = JSON.stringify(template)
-  modal.dataset.uuid = template.uuid
-
-  populateEditTrackerTemplateCurrentLayout(template)
-  exUtilities.showModal('#editTrackerTemplateModal')
-}
-
-export function editTrackerTemplateModalSubmitChanges () {
-  // Send a message to the server with the updated template
-
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const template = JSON.parse(modal.dataset.template)
-
-  const requestDict = {
-    tracker_uuid: template.uuid,
-    template
+  // Save the name without surrounding spaces
+  const nameInput = document.getElementById('trackerTemplateEditorNameInput')
+  template.name = template.name.trim()
+  if (template.name === '') {
+    exUtilities.showModal('#trackerNameRequiredModal')
+    return
   }
+  nameInput.value = template.name
+  setEditedTemplate(template)
 
-  exTools.makeServerRequest({
-    method: 'POST',
-    endpoint: '/tracker/template/create',
-    params: requestDict
-  })
-    .then((response) => {
-      if (response.success === true) {
-        exUtilities.hideModal(modal)
-      }
+  let response
+  try {
+    response = await exTools.makeServerRequest({
+      method: 'POST',
+      endpoint: '/tracker/template/create',
+      params: { tracker_uuid: template.uuid, template }
     })
-}
-
-export async function createTrackerTemplate (name = '') {
-  // Ask the server to create a template with the name provided in the text entry
-  // field.
-
-  const createTrackerTemplateName = document.getElementById('createTrackerTemplateName')
-
-  if (name === '') {
-    name = createTrackerTemplateName.value.trim()
+  } catch {
+    response = null
   }
 
-  // Can't name a template the empty string
-  if (name === '') return
+  if (response?.success === true) {
+    document.getElementById('trackerTemplateEditor').dataset.savedTemplate = JSON.stringify(template)
+
+    // Show any new name in the template list
+    populateTrackerTemplateSelect(await getAvailableTemplates())
+    document.getElementById('trackerTemplateSelect').value = template.uuid
+  }
+  button.textContent = response?.success === true ? 'Saved' : 'Not saved'
+  setTimeout(() => { button.textContent = 'Save' }, 2000)
+}
+
+export async function createTrackerTemplate (name = 'New template') {
+  // Create a template and open it for editing, ready to be named, as for new exhibitions and programs.
+
+  // The new template opens for editing, replacing any template being edited
+  if (!(await confirmDiscardTrackerChanges())) return
 
   const uuid = exUtilities.uuid()
 
@@ -598,10 +911,44 @@ export async function createTrackerTemplate (name = '') {
   })
 
   if (result.success === true) {
-    createTrackerTemplateName.value = ''
     const templates = await getAvailableTemplates()
     populateTrackerTemplateSelect(templates)
-    showEditTrackerTemplateModal(uuid)
+    document.getElementById('trackerTemplateSelect').value = uuid
+    await showTrackerTemplateEditor(uuid, { askFirst: false })
+
+    // Ready to type the template's name
+    const nameInput = document.getElementById('trackerTemplateEditorNameInput')
+    nameInput.focus()
+    nameInput.select()
+  }
+}
+
+export async function cloneTrackerTemplate () {
+  // Save a copy of the template chosen in the template list and open it for editing. The copy has its
+  // own UUID, so it collects its own data.
+
+  const uuid = document.getElementById('trackerTemplateSelect').value
+  if (uuid === '') return
+
+  // The copy opens for editing, replacing any template being edited
+  if (!(await confirmDiscardTrackerChanges())) return
+
+  const template = await loadTemplate(uuid)
+  if (template == null) return
+  const clone = structuredClone(template)
+  clone.uuid = exUtilities.uuid()
+  clone.name += ' 2'
+
+  const result = await exTools.makeServerRequest({
+    method: 'POST',
+    endpoint: '/tracker/template/create',
+    params: { tracker_uuid: clone.uuid, template: clone }
+  })
+
+  if (result?.success === true) {
+    populateTrackerTemplateSelect(await getAvailableTemplates())
+    document.getElementById('trackerTemplateSelect').value = clone.uuid
+    showTrackerTemplateEditor(clone.uuid, { askFirst: false })
   }
 }
 
@@ -620,35 +967,57 @@ export async function deleteTrackerTemplate (uuid = '') {
     const templates = await getAvailableTemplates()
     populateTrackerTemplateSelect(templates)
     exUtilities.hideModal('#deleteTrackerTemplateModal')
+
+    // Don't leave a deleted template open for editing
+    const editor = document.getElementById('trackerTemplateEditor')
+    if (editor.dataset.template != null && getEditedTemplate().uuid === uuid) closeTrackerTemplateEditor({ askFirst: false })
   }
 }
 
-export function populateTrackerDataSelect (data) {
-  // Take a list of data filenames and populate the TrackerDataSelect
+// The groups in the trackerDataSelect, by the app that collected the data
+const TRACKER_DATA_GROUPS = [
+  ['flexible_tracker', 'Flexible Tracker'],
+  ['survey_kiosk', 'Survey Kiosk'],
+  ['voting_kiosk', 'Voting Kiosk'],
+  ['word_cloud', 'Word Cloud']
+]
+
+export function populateTrackerDataSelect (response) {
+  // Take the list of data from Hub and populate the trackerDataSelect, grouped by app
 
   const trackerDataSelect = document.getElementById('trackerDataSelect')
   trackerDataSelect.innerHTML = ''
 
-  const sortedList = data.sort((a, b) => {
-    const aVal = a.toLowerCase()
-    const bVal = b.toLowerCase()
-
-    if (aVal > bVal) return 1
-    if (aVal < bVal) return -1
-    return 0
-  })
-  for (const item of sortedList) {
-    const name = item.split('.').slice(0, -1).join('.')
-    trackerDataSelect.appendChild(new Option(name, name))
+  const addGroup = (label, items) => {
+    if (items.length === 0) return
+    const group = document.createElement('optgroup')
+    group.label = label
+    for (const item of items) {
+      const option = new Option(item.archived ? item.name + ' (archived)' : item.name, item.kind + '/' + item.id)
+      option.dataset.kind = item.kind
+      option.dataset.id = item.id
+      option.dataset.name = item.name
+      group.appendChild(option)
+    }
+    trackerDataSelect.appendChild(group)
   }
+  const byName = (items) => items.sort((a, b) => a.name.localeCompare(b.name))
+
+  const datasets = response.datasets ?? []
+  for (const [app, label] of TRACKER_DATA_GROUPS) {
+    addGroup(label, byName(datasets.filter((item) => item.app === app)))
+  }
+  const files = (response.files ?? []).map((name) => ({ kind: 'file', id: name, name, archived: false }))
+  addGroup('Other files', byName(files))
 }
 
 export function showDeleteTrackerDataModal () {
   // Show a modal confirming the request to delete a specific dataset. To be sure
   // populate the modal with data for a test.
 
-  const name = document.getElementById('trackerDataSelect').value
-  document.getElementById('deleteTrackerDataModalDeletedName').innerText = name
+  const data = selectedTrackerData()
+  if (data == null) return
+  document.getElementById('deleteTrackerDataModalDeletedName').innerText = data.name
   document.getElementById('deleteTrackerDataModalDeletedInput').value = ''
   document.getElementById('deleteTrackerDataModalSpellingError').style.display = 'none'
   exUtilities.showModal('#deleteTrackerDataModal')
@@ -669,14 +1038,14 @@ export function deleteTrackerDataFromModal () {
 }
 
 export function deleteTrackerData () {
-  // Send a message to the server asking it to delete the data for the currently
-  // selected template
+  // Send a message to the server asking it to delete the selected data
 
-  const name = document.getElementById('trackerDataSelect').value
+  const data = selectedTrackerData()
+  if (data == null) return
 
   exTools.makeServerRequest({
     method: 'DELETE',
-    endpoint: '/data/' + name
+    endpoint: trackerDataEndpoint(data)
   })
     .then((result) => {
       if (result?.success) {
@@ -701,12 +1070,7 @@ export function launchTracker () {
 export function makeGuestFacing () {
   // Toggle on/off the option of making the template guest-facing
 
-  const modal = document.getElementById('editTrackerTemplateModal')
-  const checkbox = document.getElementById('editTrackerTemplateGuestFacingCheckbox')
-  const template = JSON.parse(modal.dataset.template)
-
-  template.guest_facing = checkbox.checked
-
-  // Update the data attribute with the updated template
-  modal.dataset.template = JSON.stringify(template)
+  const template = getEditedTemplate()
+  template.guest_facing = document.getElementById('editTrackerTemplateGuestFacingCheckbox').checked
+  setEditedTemplate(template)
 }

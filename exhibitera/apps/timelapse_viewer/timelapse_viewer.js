@@ -1,3 +1,5 @@
+import * as exUtilities from '../../common/utilities.js'
+
 import * as exCommon from '../js/exhibitera_app_common.js'
 
 function updateFunc (update) {
@@ -29,16 +31,15 @@ function loadDefinition (definition) {
   root.style.setProperty('--attractor-background', definition?.attractor?.attractor_background ?? '#000000b7')
   root.style.setProperty('--attractor-height', parseFloat(definition?.attractor?.attractor_height ?? 70))
   root.style.setProperty('--attractor-font-adjust', parseFloat(definition?.attractor?.font_adjust ?? 0))
-  document.getElementById('attractor').innerHTML = definition?.attractor?.text ?? ''
+  document.getElementById('attractor').textContent = definition?.attractor?.text ?? ''
   root.style.setProperty('--attractor-text-color', definition?.attractor?.text_color ?? '#f5f5f0')
 
-  if ('font' in definition.attractor) {
-    const font = new FontFace('attractor-font', 'url(' + encodeURI(definition.attractor.font) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--attractor-font', 'attractor-font')
-  } else {
-    root.style.setProperty('--attractor-font', 'attractor-default')
-  }
+  // Fonts
+  root.style.setProperty('--attractor-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--attractor-font-axes', '"wght" 700')
+
+  const fontDict = { attractor: definition.attractor?.font ?? { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700 } } }
+  exCommon.configureFonts(fontDict)
 
   // Backgorund settings
   if ('background' in definition.style) {
@@ -61,9 +62,9 @@ function updateSourceList (matchString) {
     .then((content) => {
       sourceList = content.content.filter(
         item => new RegExp('^' + matchString.replace(/\*/g, '.*') + '$').test(item)
-      ).sort(function (a, b) {
-        return a.localeCompare(b)
-      })
+      )
+      sourceList = exUtilities.sortAlphabetically(sourceList)
+
       sourceListLength = sourceList.length
       if (sourceListLength === 0) {
         continueAnimating = false
@@ -79,7 +80,6 @@ function updateSourceList (matchString) {
 
 function handleTouchStart (event, touch = true) {
   hideAttractor()
-  exCommon.config.currentInteraction = true
 
   if (touch) {
     touchStartX = event.touches[0].clientX
@@ -96,7 +96,6 @@ function handleTouchEnd (event) {
 }
 
 function handleTouchMove (event, touch = true) {
-  exCommon.config.currentInteraction = true
   if (touch === true && event.touches.length > 1) {
     event.preventDefault()
     return
@@ -167,7 +166,6 @@ function handleScroll (event) {
   // Cycle the images when a user scrolls the mouse scroll wheel.
 
   hideAttractor()
-  exCommon.config.currentInteraction = true
 
   const dy = event.originalEvent.deltaY
   const velocity = Math.abs(dy)
@@ -203,7 +201,6 @@ function handleKeyDown (event) {
   // Listen for arrow keys and switch images accordingly
 
   hideAttractor()
-  exCommon.config.currentInteraction = true
 
   const key = event.key
   const repeated = event.repeat
@@ -327,6 +324,8 @@ function animateTimelapse () {
 function showAttractor () {
   // Start animating the timelapse and show a moving hand icon to guide users
 
+  exCommon.endInteraction()
+  attractorShowing = true
   animateTimelapse()
   if (showFingerAnimation === true) {
     document.getElementById('handContainer').style.display = 'block'
@@ -357,10 +356,11 @@ function hideAttractor () {
   // Hide the moving hand icon
   document.getElementById('handContainer').style.display = 'none'
 
-  // Report analytics, if necessary
-  if (enableAnalytics && !exCommon.config.currentInteraction) {
+  // Report analytics when a visitor starts using the timelapse
+  if (enableAnalytics && attractorShowing) {
     exCommon.sendAnalytics({ action: 'hideAttractor' })
   }
+  attractorShowing = false
 
   // Set the attractor to start again in 30 s
   clearTimeout(attractorTimer)
@@ -372,7 +372,6 @@ let lastTouchX = null // X cordinate of the last touchmove event
 let currentClick = false
 let stopInput = false
 
-const currentDefintion = ''
 let continueAnimating = true // true when we are animating for the attractor
 let animationFramerate = 30
 let animationStepSize = 1
@@ -382,6 +381,7 @@ let animationCustomDuration = null
 let attractorTimer = null // Will be replaced with index of setTimeout
 let attractorTimeout = 30000 // ms
 let attractorAvailable = false
+let attractorShowing = false
 let showFingerAnimation = true
 
 let sourceList = []
@@ -401,6 +401,7 @@ exCommon.configureApp({
 // Create event listeners
 const body = document.body
 
+exCommon.trackInteractions()
 body.addEventListener('touchstart', handleTouchStart)
 body.addEventListener('touchmove', handleTouchMove)
 body.addEventListener('touchend', handleTouchEnd)

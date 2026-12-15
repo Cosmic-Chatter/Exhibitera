@@ -1,4 +1,4 @@
-/* global Coloris, bootstrap */
+/* global bootstrap */
 
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -21,17 +21,9 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Languages')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Languages')
   } else if (currentPage === 'Languages') {
-    if (document.getElementById('wizardLanguages').children.length > 0) {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'none'
-
+    if (exSetup.wizardCheckLanguages()) {
       // Add the selected langauges to the definition
       const langOrder = []
       for (const langEl of document.getElementById('wizardLanguages').children) {
@@ -53,7 +45,7 @@ async function wizardForward (currentPage) {
 
       // Build the Markdown text editor
       const defaultLang = exSetup.config.workingDefinition.language_order[0]
-      const titleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+      exMarkdown.createMarkdownEditor({
         content: exSetup.config.workingDefinition.languages?.[defaultLang]?.header?.text ?? '',
         editorDiv: document.getElementById('wizardHeaderInput'),
         commandDiv: document.getElementById('wizardHeaderCommandBar'),
@@ -64,8 +56,6 @@ async function wizardForward (currentPage) {
       })
 
       exSetup.wizardGoTo('Header')
-    } else {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'block'
     }
   } else if (currentPage === 'Header') {
     exSetup.wizardGoTo('Topics')
@@ -114,7 +104,6 @@ function wizardCreateTab (userDetails) {
   // Create the GUI representation of a new question in the wizard
 
   const tabOrder = exSetup.config.workingDefinition?.tab_order ?? []
-  const defaultLang = exSetup.config.workingDefinition.language_order[0]
 
   const defaults = {
     uuid: exUtilities.uuid(),
@@ -207,15 +196,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('infostation')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 async function clearDefinitionInput (full = true) {
@@ -293,11 +274,17 @@ function editDefinition (uuid = '') {
   const sidebarSizeSlider = document.getElementById('sidebarSizeSlider')
   exSetup.createAdvancedSlider(sidebarSizeSlider, def?.style?.layout?.sidebar_width)
 
+  const tabBarHeightSlider = document.getElementById('tabBarHeightSlider')
+  exSetup.createAdvancedSlider(tabBarHeightSlider, def?.style?.layout?.tab_bar_height)
+
   const toolbarSizeSlider = document.getElementById('toolbarSizeSlider')
   exSetup.createAdvancedSlider(toolbarSizeSlider, def?.style?.layout?.toolbar_height)
 
   const sectionCornerRadiusSlider = document.getElementById('sectionCornerRadiusSlider')
   exSetup.createAdvancedSlider(sectionCornerRadiusSlider, def?.style?.layout?.section_corner_radius)
+
+  const tabButtonCornerRadiusSlider = document.getElementById('tabButtonCornerRadiusSlider')
+  exSetup.createAdvancedSlider(tabButtonCornerRadiusSlider, def?.style?.layout?.tab_button_corner_radius)
 
   exSetup.updateAdvancedColorPicker('style>background',
     def?.style?.background,
@@ -305,9 +292,7 @@ function editDefinition (uuid = '') {
       mode: 'color',
       color: '#719abf'
     })
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   // Set up any existing languages and tabs
   // In Ex5.3, we added the language_order field. If it doesn't exist
@@ -346,6 +331,11 @@ function addLanguage (code, displayName, englishName) {
 function rebuildTabs () {
   // Rebuild the tab interface
 
+  // Tabs' text is stored per language, so a language must be added before tabs can be edited
+  const noLanguages = (exSetup.config.workingDefinition?.language_order ?? []).length === 0
+  document.getElementById('contentNoLanguagesAlert').style.display = noLanguages ? 'block' : 'none'
+  document.getElementById('contentInterface').style.display = noLanguages ? 'none' : 'flex'
+
   // First rebuild the interface for setting the overall header per language
   const nav = document.getElementById('headerInputTabs')
   const pane = document.getElementById('headerInputContent')
@@ -362,7 +352,7 @@ function rebuildTabs () {
     tabButton.setAttribute('data-bs-target', '#headerContent_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -392,7 +382,7 @@ function rebuildTabs () {
     const headerInput = document.createElement('div')
     headerCol.appendChild(headerInput)
 
-    const titleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.header?.text ?? '',
       editorDiv: headerInput,
       commandDiv: headerCommandBar,
@@ -458,46 +448,45 @@ function createInfoStationTabGUI (item) {
   const def = exSetup.config.workingDefinition
   const infoTabs = document.getElementById('infoTabs')
 
-  const html = `
+  infoTabs.insertAdjacentHTML('beforeend', `
       <div class="accordion-item">
         <h2 class="accordion-header">
           <div
             class="accordion-button d-flex justify-content-between align-items-center collapsed"
             style="cursor: pointer;"
             data-bs-toggle="collapse"
-            data-bs-target="#${item.uuid}_accordion"
+            data-bs-target="#{id}_accordion"
             aria-expanded="false"
-            aria-controls="${item.uuid}_accordion"
+            aria-controls="{id}_accordion"
           >
-            <span class='flex-grow-1' id="${item.uuid}_accordionName">
-            ${exMarkdown.formatText(def.languages?.[def.language_order[0]]?.tabs?.[item.uuid]?.button_text ?? '', { string: true, removeParagraph: true })}
+            <span class='flex-grow-1' id="{id}_accordionName">
             </span>
           </div>
         </h2>
-        <div id="${item.uuid}_accordion" class="accordion-collapse collapse " data-bs-parent="#infoTabs">
+        <div id="{id}_accordion" class="accordion-collapse collapse " data-bs-parent="#infoTabs">
           <div class="accordion-body">
             <div class="d-flex">
               <button
-              id="${item.uuid}_accordion_moveUpButton"
+              id="{id}_accordion_moveUpButton"
               type="button"
               class="btn btn-sm btn-outline-info"
               >
               ▲
               </button>
               <button
-                id="${item.uuid}_accordion_moveDownButton"
+                id="{id}_accordion_moveDownButton"
                 type="button"
                 class="btn btn-sm btn-outline-info ms-1"
               >
               ▼
               </button>
               <button
-                id="${item.uuid}_accordion_deleteButton"
+                id="{id}_accordion_deleteButton"
                 type="button"
                 class="btn btn-sm btn-outline-danger ms-auto"
                 data-bs-toggle="popover"
                 title="Are you sure?"
-                data-bs-content="<a id='deleteTab_${item.uuid}' class='btn btn-danger w-100 tab-delete' data-uuid='${item.uuid}'>Confirm</a>"
+                data-bs-content="<a id='deleteTab_{id}' class='btn btn-danger w-100 tab-delete' data-uuid='{id}'>Confirm</a>"
                 data-bs-trigger="focus"
                 data-bs-html="true"
               >
@@ -507,15 +496,16 @@ function createInfoStationTabGUI (item) {
             <hr>
             
             <nav class="mt-3">
-              <div id="${item.uuid}_accordion_tabs" class="nav nav-tabs" role="tablist">
+              <div id="{id}_accordion_tabs" class="nav nav-tabs" role="tablist">
               </div>
             </nav>
-            <div class="tab-content" id="${item.uuid}_accordion_content">
+            <div class="tab-content" id="{id}_accordion_content">
           </div>
         </div>
       </div>
-    `
-  infoTabs.insertAdjacentHTML('beforeend', html)
+    `)
+  exSetup.fillTemplateIDs(infoTabs.lastElementChild, item.uuid)
+  document.getElementById(item.uuid + '_accordionName').innerHTML = exMarkdown.formatText(def.languages?.[def.language_order[0]]?.tabs?.[item.uuid]?.button_text ?? '', { string: true, removeParagraph: true })
   document.getElementById(item.uuid + '_accordion_moveUpButton').addEventListener('click', (ev) => {
     changeItemOrder(item.uuid, 'up')
   })
@@ -523,7 +513,7 @@ function createInfoStationTabGUI (item) {
     changeItemOrder(item.uuid, 'down')
   })
   const deleteButton = document.getElementById(item.uuid + '_accordion_deleteButton')
-  const popover = new bootstrap.Popover(deleteButton)
+  bootstrap.Popover.getOrCreateInstance(deleteButton)
   deleteButton.addEventListener('click', (ev) => {
     deleteButton.focus()
   })
@@ -541,7 +531,7 @@ function createInfoStationTabGUI (item) {
     tabButton.setAttribute('data-bs-target', '#' + item.uuid + '_accordion_contentPane_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -572,7 +562,7 @@ function createInfoStationTabGUI (item) {
     const buttonTextInput = document.createElement('div')
     buttonTextCol.appendChild(buttonTextInput)
 
-    const buttonEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.tabs?.[item.uuid]?.button_text ?? '',
       editorDiv: buttonTextInput,
       commandDiv: buttonTextCommandBar,
@@ -604,7 +594,7 @@ function createInfoStationTabGUI (item) {
     const textInput = document.createElement('div')
     textCol.appendChild(textInput)
 
-    const textEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.tabs?.[item.uuid]?.text ?? '',
       editorDiv: textInput,
       commandDiv: textInputCMD,
@@ -696,16 +686,7 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardAddTabButton').addEventListener('click', (event) => {
   wizardCreateTab()
@@ -721,7 +702,7 @@ document.getElementById('attractorSelect').addEventListener('click', (event) => 
   exFileSelect.createFileSelectionModal({ filetypes: ['image', 'video'], multiple: false })
     .then((files) => {
       if (files.length === 1) {
-        event.target.innerHTML = files[0]
+        event.target.textContent = files[0]
         event.target.setAttribute('data-filename', files[0])
         onAttractorFileChange()
       }
@@ -745,28 +726,12 @@ document.getElementById('addTabButton').addEventListener('click', () => {
 })
 // Style fields
 
-const colorInputs = document.querySelectorAll('.coloris')
-for (const input of colorInputs) {
-  input.addEventListener('change', function () {
-    const value = this.value.trim()
-    exSetup.updateWorkingDefinition(['style', 'color', this.dataset.property], value)
-    exSetup.previewDefinition(true)
-  })
-}
+exSetup.connectColorInputs()
 
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 // Listen for popover delete buttons
 document.addEventListener('click', (event) => {
@@ -811,12 +776,12 @@ exSetup.configure({
 
       },
       font: {
-        body: '/_fonts/OpenSans-Regular.ttf',
-        button: '/_fonts/OpenSans-Regular.ttf',
-        caption: '/_fonts/OpenSans-LightItalic.ttf',
-        header: '/_fonts/OpenSans-Bold.ttf',
-        quote: '/_fonts/OpenSans-SemiboldItalic.ttf',
-        'section-header': '/_fonts/OpenSans-Bold.ttf'
+        body: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        button: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        caption: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 300, wdth: 100 } },
+        header: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        quote: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 600, wdth: 100 } },
+        'section-header': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } }
       },
       text_size: {}
     },

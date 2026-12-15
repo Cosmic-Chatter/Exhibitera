@@ -1,4 +1,3 @@
-import exConfig from '../../common/config.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exFiles from '../../common/files.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -8,7 +7,6 @@ const overlay = document.getElementById('overlayDiv')
 const base = document.getElementById('baseDiv')
 
 let homeScreenDisabled = false
-const currentDefintion = ''
 let clicked = 0
 let currentLang = null
 let inactivityTimer = 0 // Reference to setTimeout for reseting the view
@@ -22,12 +20,16 @@ const w = overlay.offsetWidth
 const h = overlay.offsetHeight
 const overlayImg = document.getElementById('overlayImg')
 
+let currentX = w / 2
+const keyStep = w * 0.05
+
 /* Position the slider in the middle: */
 const slider = document.getElementById('slider')
 slider.style.top = (h / 2) - (slider.offsetHeight / 2) + 'px'
 slider.style.left = (w / 2) - (slider.offsetWidth / 2) + 'px'
 
 // Reset the timer
+exCommon.trackInteractions()
 document.body.addEventListener('click', resetActivityTimer)
 
 // Listen for click/tap and start the sliding
@@ -56,8 +58,12 @@ document.getElementById('homeButton').addEventListener('click', () => {
 })
 
 function slideReady (e) {
-  /* Prevent any other actions that may occur when moving over the image: */
   e.preventDefault()
+
+  // If we are sliding with finger/mouse, disable animation used for keyboard
+  document.getElementById('overlayImg').classList.remove('smooth-slide')
+  document.getElementById('slider').classList.remove('smooth-slide')
+
   slide(getCursorPos(e))
   /* The slider is now clicked and ready to move: */
   clicked = 1
@@ -98,6 +104,7 @@ function getCursorPos (e) {
 function slide (x) {
   // Adjust the view based on the current input position
 
+  currentX = x
   const xPercent = 100 * x / w
   const xPercentStr = String(xPercent) + '%'
 
@@ -220,9 +227,26 @@ function loadDefinition (definition) {
     attractorAvailable = false
   }
 
-  exCommon.createLanguageSwitcher(definition, localize)
+  if ((definition?.hardware_control_enabled ?? false) === false) {
+    document.getElementById('slidingHandContainer').style.display = 'block'
+  }
+
+  if (definition.hardware_control_enabled) {
+    exCommon.enableHardwareControl({
+      language: localize
+    })
+    root.style.setProperty('--footer-height', '0vmax')
+    document.getElementById('langSwitchDropdownButton').style.display = 'none'
+    document.getElementById('homeButton').style.display = 'none'
+    document.getElementById('aboutButton').style.opacity = 0
+  } else {
+    exCommon.createLanguageSwitcher(definition, localize)
+    document.getElementById('langSwitchDropdownButton').style.display = 'block'
+    document.getElementById('homeButton').style.display = 'block'
+    document.getElementById('aboutButton').style.opacity = 1
+  }
+
   currentLang = definition?.language_order[0] ?? null
-  document.getElementById('homeButton').style.display = 'block'
 
   // Configure the number of columns
   const numItems = definition.content_order.length
@@ -302,19 +326,15 @@ function loadDefinition (definition) {
 
   // Font
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--title-font', 'Title-default')
-  root.style.setProperty('--subtitle-font', 'Subtitle-default')
-  root.style.setProperty('--item_name-font', 'Item_name-default')
-  root.style.setProperty('--label-font', 'Label-default')
-  root.style.setProperty('--info_pane_title-font', 'Info_pane_title-default')
-  root.style.setProperty('--info_pane_body-font', 'Info_pane_body-default')
+  root.style.setProperty('--title-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--subtitle-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--item_name-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--label-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--info_pane_title-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--info_pane_body-font', 'var(--font-stack-sans)')
 
   // Then, apply the definition settings
-  for (const key of Object.keys(definition?.style?.font ?? {})) {
-    const font = new FontFace(key, 'url(' + encodeURI(definition.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  }
+  exCommon.configureFonts(definition?.style?.font ?? {})
 
   // Text size settings
   // First, reset to defaults (in case a style option doesn't exist in the definition)
@@ -383,12 +403,12 @@ function populateItemList (def) {
 
     const img1 = document.createElement('img')
     img1.classList = 'w-100 icon-image icon-image-top'
-    img1.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image1 + '/thumbnail/' + thumbWidth
+    img1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image1 + '/thumbnail/' + thumbWidth
     iconContainer.appendChild(img1)
 
     const img2 = document.createElement('img')
     img2.classList = 'w-100 icon-image icon-image-bottom'
-    img2.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image2 + '/thumbnail/' + thumbWidth
+    img2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image2 + '/thumbnail/' + thumbWidth
     img2.style.position = 'absolute'
     img2.style.top = 0
     img2.style.left = 0
@@ -423,6 +443,8 @@ function localize (lang) {
   currentLang = lang
   exCommon.configureLanguage(lang)
 
+  exUtilities.hideModal('#aboutModal')
+
   if (homeScreenDisabled) {
     loadImages(exCommon.config.definition.content[exCommon.config.definition.content_order[0]])
     document.getElementById('mainMenu').style.display = 'none'
@@ -448,7 +470,9 @@ function resetActivityTimer () {
 function resetView () {
   localize(exCommon.config.definition?.language_order[0] || 'en-uk')
   exUtilities.hideModal('#aboutModal')
-  document.getElementById('slidingHandContainer').style.display = 'block'
+  if ((exCommon.config.definition?.hardware_control_enabled ?? false) === false) {
+    document.getElementById('slidingHandContainer').style.display = 'block'
+  }
 
   if (homeScreenDisabled === false) {
     document.getElementById('mainMenu').style.display = 'block'
@@ -461,7 +485,7 @@ function showAttractor () {
 
   const attractorOverlay = document.getElementById('attractorOverlay')
 
-  exCommon.config.currentInteraction = false
+  exCommon.endInteraction()
   if (attractorAvailable) {
     if (attractorType === 'video') {
       document.getElementById('attractorVideo').play()
@@ -491,7 +515,6 @@ function hideAttractor () {
     if (attractorType === 'video') {
       document.getElementById('attractorVideo').pause()
     }
-    exCommon.config.currentInteraction = true
     resetActivityTimer()
     attractorOverlay.style.display = 'none'
   }, 400)
@@ -504,6 +527,82 @@ function parseUpdate (update) {
 
 // Bind event handlers
 document.getElementById('attractorOverlay').addEventListener('click', hideAttractor)
+
+// Listen for keyboard input (Arrow keys for slider, 1-8 for home screen selection)
+document.addEventListener('keydown', (e) => {
+  if (!(exCommon.config.definition?.hardware_control_enabled ?? false)) return
+
+  const mainMenu = document.getElementById('mainMenu')
+  const aboutButton = document.getElementById('aboutButton')
+  const aboutModal = document.getElementById('aboutModal')
+
+  if (mainMenu.style.display !== 'none') {
+    // Convert the key pressed into an integer
+    const keyNum = parseInt(e.key, 10)
+
+    // Check if the key is between 1 and 8
+    if (keyNum >= 1 && keyNum <= 8) {
+      const contentOrder = exCommon.config.definition.content_order
+      const index = keyNum - 1 // Arrays are 0-indexed
+
+      // Ensure the number pressed corresponds to an available image pair
+      if (index < contentOrder.length) {
+        // Fetch the item using the UUID from the definition
+        const uuid = contentOrder[index]
+        const item = exCommon.config.definition.content[uuid]
+
+        loadImages(item)
+        resetActivityTimer()
+      }
+    }
+
+    // Return early so we don't process Arrow keys while on the main menu
+    return
+  }
+
+  // Return to the home screen
+  if (e.key === ' ' || e.code === 'Space') {
+    e.preventDefault() // Prevent the browser from scrolling down
+    if (exCommon.config.definition.content_order.length <= 1) return // No home menu
+
+    exUtilities.hideModal(aboutModal) // Make sure the aboutModal isn't showing
+    mainMenu.style.display = 'block'
+    resetActivityTimer()
+    return
+  }
+
+  // View the about panel
+  if (e.key === 'i' && aboutButton.style.display === 'flex') {
+    e.preventDefault() // Prevent the browser from scrolling down
+    if (aboutModal.classList.contains('show')) {
+      exUtilities.hideModal(aboutModal)
+    } else {
+      exUtilities.showModal(aboutModal)
+    }
+    resetActivityTimer()
+    return
+  }
+
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault()
+
+    // Add animation class for smooth keyboard swipes
+    document.getElementById('overlayImg').classList.add('smooth-slide')
+    document.getElementById('slider').classList.add('smooth-slide')
+
+    if (e.key === 'ArrowLeft') {
+      currentX -= keyStep
+    } else if (e.key === 'ArrowRight') {
+      currentX += keyStep
+    }
+
+    if (currentX < 0) currentX = 0
+    if (currentX > w) currentX = w
+
+    slide(currentX)
+    resetActivityTimer()
+  }
+})
 
 exCommon.configureApp({
   name: 'image_compare',

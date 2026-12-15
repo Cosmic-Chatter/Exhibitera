@@ -1,8 +1,22 @@
-import exConfig from '../../../common/config.js'
 import * as exFiles from '../../../common/files.js'
 import * as exUtilities from '../../../common/utilities.js'
 import hubConfig from '../../config.js'
 import * as hubTools from '../tools.js'
+
+import { ModalController } from './modal_controller.js'
+
+// Modal for creating or editing an issue
+const issueEditModal = new ModalController({
+  id: 'issueEditModal',
+  defaultFields: [
+    { id: 'issueTitleInput', value: '' },
+    { id: 'issueDescriptionInput', value: '' },
+    { id: 'issuePrioritySelector', value: 'low' },
+    { id: 'issueAssignedToSelector', value: null },
+    { id: 'issueRelatedComponentsSelector', value: null }
+  ],
+  warningIDs: ['issueMediaUploadHEICWarning']
+})
 
 export function rebuildIssueList () {
   // Take an array of issue dictionaries and build the GUI representation.
@@ -89,9 +103,8 @@ export async function rebuildIssueFilters () {
     }
   }
 
-  const sortedOptionsList = optionList.sort(function (a, b) {
-    return a.innerHTML.toLowerCase().localeCompare(b.innerHTML.toLowerCase())
-  })
+  const sortedOptionsList = exUtilities.sortAlphabetically(optionList, 'innerText')
+
   // Populate the filter
   for (const option of sortedOptionsList) {
     assignedToSelect.appendChild(option)
@@ -127,7 +140,7 @@ export function createIssueHTML (issue, full = true, archived = false) {
 
   const title = document.createElement('H5')
   title.setAttribute('class', 'card-title')
-  title.innerHTML = issue.issueName
+  title.textContent = issue.issueName
   body.appendChild(title)
 
   const content = document.createElement('div')
@@ -141,7 +154,7 @@ export function createIssueHTML (issue, full = true, archived = false) {
     if (component == null) continue
     const tag = document.createElement('span')
     tag.setAttribute('class', 'badge bg-secondary me-1')
-    tag.innerHTML = component.id
+    tag.textContent = component.id
     content.appendChild(tag)
   }
 
@@ -150,7 +163,7 @@ export function createIssueHTML (issue, full = true, archived = false) {
     tag.setAttribute('class', 'badge bg-success me-1')
     hubTools.getUserDisplayName(uuid)
       .then((displayName) => {
-        tag.innerHTML = displayName
+        tag.textContent = displayName
       })
     content.appendChild(tag)
   }
@@ -158,7 +171,7 @@ export function createIssueHTML (issue, full = true, archived = false) {
   const desc = document.createElement('p')
   desc.classList = 'card-text mt-2'
   desc.style.whiteSpace = 'pre-wrap' // To preserve new lines
-  desc.innerHTML = issue.issueDescription
+  desc.textContent = issue.issueDescription
   content.appendChild(desc)
 
   const row1 = document.createElement('div')
@@ -264,12 +277,12 @@ export function createIssueHTML (issue, full = true, archived = false) {
       archivedDateCol.style.fontSize = '0.7rem'
 
       const archivedDate = new Date(issue.archiveDate)
-      archivedDateCol.innerHTML = `Archived ${archivedDate.toLocaleDateString(undefined, dateOptions)}`
+      archivedDateCol.textContent = `Archived ${archivedDate.toLocaleDateString(undefined, dateOptions)}`
       row2.appendChild(archivedDateCol)
 
       hubTools.getUserDisplayName(issue.archivedUsername)
         .then((displayName) => {
-          archivedDateCol.innerHTML = `Archived ${archivedDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
+          archivedDateCol.textContent = `Archived ${archivedDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
         })
     }
   } else {
@@ -279,13 +292,13 @@ export function createIssueHTML (issue, full = true, archived = false) {
     createdDateCol.style.fontSize = '0.7rem'
 
     const createdDate = new Date(issue.creationDate)
-    createdDateCol.innerHTML = `Created ${createdDate.toLocaleDateString(undefined, dateOptions)}`
+    createdDateCol.textContent = `Created ${createdDate.toLocaleDateString(undefined, dateOptions)}`
     row2.appendChild(createdDateCol)
 
     if ('createdUsername' in issue && issue.createdUsername !== '') {
       hubTools.getUserDisplayName(issue.createdUsername)
         .then((displayName) => {
-          createdDateCol.innerHTML = `Created ${createdDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
+          createdDateCol.textContent = `Created ${createdDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
         })
     }
 
@@ -296,13 +309,13 @@ export function createIssueHTML (issue, full = true, archived = false) {
       updatedDateCol.style.fontSize = '0.7rem'
 
       const updatedDate = new Date(issue.lastUpdateDate)
-      updatedDateCol.innerHTML = `Updated ${updatedDate.toLocaleDateString(undefined, dateOptions)}`
+      updatedDateCol.textContent = `Updated ${updatedDate.toLocaleDateString(undefined, dateOptions)}`
       row2.appendChild(updatedDateCol)
 
       if ('lastUpdateUsername' in issue && issue.lastUpdateUsername !== '') {
         hubTools.getUserDisplayName(issue.lastUpdateUsername)
           .then((displayName) => {
-            updatedDateCol.innerHTML = `Updated ${updatedDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
+            updatedDateCol.textContent = `Updated ${updatedDate.toLocaleDateString(undefined, dateOptions)} by ${displayName}`
           })
       }
     }
@@ -396,13 +409,13 @@ export function showArchivedIssuesModal () {
 }
 
 export function modifyIssue (id, mode) {
-  // Ask Hub to remove or archive the specified issue
-  // mode is one of 'archive' or 'delete'
+  // Ask Hub to delete, archive, or restore the specified issue
+  // mode is one of 'archive', 'delete', or 'restore'
 
-  return hubTools.makeServerRequest({
-    method: 'GET',
-    endpoint: '/issue/' + id + '/' + mode
-  })
+  let request = { method: 'POST', endpoint: '/issue/' + id + '/' + mode }
+  if (mode === 'delete') request = { method: 'DELETE', endpoint: '/issue/' + id }
+
+  return hubTools.makeServerRequest(request)
     .then((result) => {
       if (result?.success) {
         getIssueList()
@@ -436,7 +449,7 @@ function getIssue (id) {
 export async function showIssueEditModal (issueType, target) {
   // Show the modal and configure for either "new" or "edit"
 
-  // Make sure we have all the current components listed as objections for
+  // Make sure we have all the current components listed as options for
   // the issueRelatedComponentsSelector
   const issueRelatedComponentsSelector = document.getElementById('issueRelatedComponentsSelector')
   issueRelatedComponentsSelector.innerText = ''
@@ -444,16 +457,11 @@ export async function showIssueEditModal (issueType, target) {
   const components = hubTools.sortComponentsByGroup()
 
   for (const group of Object.keys(components).sort()) {
-    const header = new Option(hubTools.getGroupName(group))
+    const header = new Option(hubTools.getActiveGroupName(group))
     header.setAttribute('disabled', true)
     issueRelatedComponentsSelector.appendChild(header)
-    const sortedGroup = components[group].sort((a, b) => {
-      const aID = a.id.toLowerCase()
-      const bID = b.id.toLowerCase()
-      if (aID > bID) return 1
-      if (aID < bID) return -1
-      return 0
-    })
+    const sortedGroup = exUtilities.sortAlphabetically(components[group], 'id')
+
     for (const component of sortedGroup) {
       const option = new Option(component.id, component.uuid)
       issueRelatedComponentsSelector.appendChild(option)
@@ -473,8 +481,9 @@ export async function showIssueEditModal (issueType, target) {
     }
   })
     .then((response) => {
-      if (response.success === true) {
-        for (const user of response.users) {
+      if (response.success) {
+        const sortedUsers = exUtilities.sortAlphabetically(response.users, 'display_name')
+        for (const user of sortedUsers) {
           document.getElementById('issueAssignedToSelector').appendChild(new Option(user.display_name, user.uuid))
         }
       }
@@ -483,7 +492,6 @@ export async function showIssueEditModal (issueType, target) {
   // Clear file upload interface elements
   document.getElementById('issueMediaUploadFilename').innerText = 'Choose files'
 
-  document.getElementById('issueMediaUploadHEICWarning').style.display = 'none'
   document.getElementById('issueMediaUploadSubmitButton').style.display = 'none'
   document.getElementById('issueMediaUploadProgressBarContainer').style.display = 'none'
   document.getElementById('issueMediaUpload').value = null
@@ -493,28 +501,27 @@ export async function showIssueEditModal (issueType, target) {
   const newElement = oldElement.cloneNode(true)
   oldElement.parentNode.replaceChild(newElement, oldElement)
 
-  if (issueType === 'new') {
-    // Clear inputs
-    document.getElementById('issueTitleInput').value = ''
-    document.getElementById('issueDescriptionInput').value = ''
-    document.getElementById('issueAssignedToSelector').value = null
-    document.getElementById('issueRelatedComponentsSelector').value = null
+  issueEditModal.reset()
 
-    document.getElementById('issueEditModal').dataset.type = 'new'
-    document.getElementById('issueEditModalTitle').innerText = 'Create Issue'
+  if (issueType === 'new') {
+    issueEditModal.setData('type', 'new')
+    issueEditModal.setTitle('Create Issue')
+
     rebuildIssueMediaUploadedList()
   } else if (target != null) {
-    const modal = document.getElementById('issueEditModal')
-    modal.dataset.type = 'edit'
-    modal.dataset.target = target
-
-    document.getElementById('issueEditModalTitle').innerHTML = 'Edit Issue'
+    issueEditModal.setData('type', 'edit')
+    issueEditModal.setData('target', target)
+    issueEditModal.setTitle('Edit Issue')
 
     const targetIssue = getIssue(target)
-    document.getElementById('issueTitleInput').value = targetIssue.issueName
-    document.getElementById('issueDescriptionInput').value = targetIssue.issueDescription
-    document.getElementById('issueAssignedToSelector').value = targetIssue.assignedTo
-    document.getElementById('issueRelatedComponentsSelector').value = targetIssue.relatedComponentUUIDs
+
+    issueEditModal.populate([
+      { id: 'issueTitleInput', value: targetIssue.issueName },
+      { id: 'issueDescriptionInput', value: targetIssue.issueDescription },
+      { id: 'issuePrioritySelector', value: targetIssue.priority },
+      { id: 'issueAssignedToSelector', value: targetIssue.assignedTo },
+      { id: 'issueRelatedComponentsSelector', value: targetIssue.relatedComponentUUIDs }
+    ])
 
     if (targetIssue.media.length > 0) {
       rebuildIssueMediaUploadedList(target)
@@ -523,7 +530,7 @@ export async function showIssueEditModal (issueType, target) {
     }
   }
 
-  exUtilities.showModal('#issueEditModal')
+  issueEditModal.show()
 }
 
 export function onIssueMediaUploadChange () {
@@ -535,22 +542,20 @@ export function onIssueMediaUploadChange () {
 
   const fileInput = document.getElementById('issueMediaUpload')
   const file = fileInput.files[0]
-  document.getElementById('issueMediaUploadFilename').innerHTML = 'File: ' + file.name
+  document.getElementById('issueMediaUploadFilename').textContent = 'File: ' + file.name
 
   // Check for HEIC file
   if (file.type === 'image/heic') {
-    document.getElementById('issueMediaUploadHEICWarning').style.display = 'block'
+    issueEditModal.showWarning('issueMediaUploadHEICWarning')
     document.getElementById('issueMediaUploadSubmitButton').style.display = 'none'
-  } else {
-    document.getElementById('issueMediaUploadHEICWarning').style.display = 'none'
-  }
+  } else issueEditModal.hideWarning('issueMediaUploadHEICWarning')
 }
 
 export function uploadIssueMediaFile () {
   // Send an issue media file to Hub for storage
 
   const fileInput = document.getElementById('issueMediaUpload')
-  console.log(fileInput)
+
   if (fileInput.files[0] != null) {
     const submitButton = document.getElementById('issueMediaUploadSubmitButton')
     submitButton.disabled = true
@@ -564,7 +569,7 @@ export function uploadIssueMediaFile () {
     }
 
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', hubConfig.serverAddress + exConfig.api + '/issue/uploadMedia', true)
+    xhr.open('POST', hubConfig.serverAddress + hubConfig.api + '/issue/uploadMedia', true)
     xhr.onreadystatechange = function () {
       if (this.readyState !== 4) return
       if (this.status === 200) {
@@ -695,14 +700,13 @@ export function issueMediaDelete (filenames) {
   // Send a message to Hub, asking for the files to be deleted.
   // filenames is an array of strings
 
-  const modal = document.getElementById('issueEditModal')
   const requestDict = { filenames }
 
   // If this is an existing issue, we need to say what the issue id is
 
-  const issueType = modal.dataset.type
+  const issueType = issueEditModal.getData('type')
   if (issueType === 'edit') {
-    requestDict.owner = modal.dataset.target
+    requestDict.owner = issueEditModal.getData('target')
   }
 
   hubTools.makeServerRequest({
@@ -723,7 +727,6 @@ export function submitIssueFromModal () {
   // Take the inputs from the modal, check that we have everything we need,
   // and submit it to the server.
 
-  const modal = document.getElementById('issueEditModal')
   const issueDict = {
     issueName: document.getElementById('issueTitleInput').value,
     issueDescription: document.getElementById('issueDescriptionInput').value,
@@ -745,15 +748,15 @@ export function submitIssueFromModal () {
   }
 
   if (error === false) {
-    const issueType = modal.dataset.type
+    const issueType = issueEditModal.getData('type')
     let endpoint
     if (issueType === 'new') {
       endpoint = '/issue/create'
     } else {
-      issueDict.id = modal.dataset.target
+      issueDict.id = issueEditModal.getData('target')
       endpoint = '/issue/edit'
     }
-    exUtilities.hideModal(modal)
+    issueEditModal.hide()
 
     hubTools.makeServerRequest({
       method: 'POST',

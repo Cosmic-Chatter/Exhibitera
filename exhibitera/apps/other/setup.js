@@ -28,13 +28,7 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Mode')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Mode')
   } else if (currentPage === 'Mode') {
     const header = document.getElementById('wizardSourceHeader')
     const filesGroup = document.getElementById('wizardSourceFilesGroup')
@@ -94,15 +88,7 @@ async function wizardCreateDefinition () {
     exSetup.updateWorkingDefinition(['url'], document.getElementById('wizardAppURLInput').value.trim())
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('other')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 async function clearDefinitionInput (full = true) {
@@ -163,28 +149,30 @@ function createKeyValueHTML (key = '', value = '') {
 
   const uuid = exUtilities.uuid()
 
-  const html = `
-  <div id="keyValue_${uuid}" data-uuid="${uuid}" class="keyValuePair col-12">
+  keyList.insertAdjacentHTML('beforebegin', `
+  <div id="keyValue_{id}" data-uuid="{id}" class="keyValuePair col-12">
     <div class="row align-items-center">
       <div class="col-12 col-md-5">
         <div class="form-floating mb-3">
-          <input id="key_${uuid}" type="text" class="form-control keyValueInput" placeholder="" value="${key}">
-          <label for="key_${uuid}">Key</label>
+          <input id="key_{id}" type="text" class="form-control keyValueInput" placeholder="">
+          <label for="key_{id}">Key</label>
         </div>
       </div>
       <div class="col-12 col-md-5">
         <div class="form-floating mb-3">
-          <input id="value_${uuid}" type="text" class="form-control keyValueInput" placeholder="" value="${value}">
-          <label for="value_${uuid}">Value</label>
+          <input id="value_{id}" type="text" class="form-control keyValueInput" placeholder="">
+          <label for="value_{id}">Value</label>
         </div>
       </div>
       <div class="col-12 col-md-2 col-xxl-1">
-        <button id="deleteButton_${uuid}" data-uuid="${uuid}"  class="btn btn-danger w-100 mb-3 keyValue-delete">X</button>
+        <button id="deleteButton_{id}" data-uuid="{id}"  class="btn btn-danger w-100 mb-3 keyValue-delete">X</button>
       </div>
     </div>
   </div>
-  `
-  keyList.insertAdjacentHTML('beforebegin', html)
+  `)
+  exSetup.fillTemplateIDs(keyList.previousElementSibling, uuid)
+  document.getElementById('key_' + uuid).value = key
+  document.getElementById('value_' + uuid).value = value
 }
 
 function rebuildPropertyDict () {
@@ -263,13 +251,21 @@ async function checkCORS (url, wizard = false) {
   return success
 }
 
-function updateProperties () {
-  // When a change happens, rebuild the definition's properties dictionary
-
-}
-
 // Set helperAddress for calls to exCommon.makeHelperRequest
 exCommon.config.helperAddress = window.location.origin
+
+// Apps in the preview use the Core API library to reach Exhibitera through the page showing them, as they do
+// through the Custom App page. Their settings come from the definition being edited, and the preview doesn't
+// report activity.
+window.exCommon = {
+  config: {
+    get definition () { return exSetup.config.workingDefinition },
+    get standalone () { return exCommon.config.standalone },
+    currentInteraction: false
+  },
+  makeHelperRequest: exCommon.makeHelperRequest,
+  makeServerRequest: exCommon.makeServerRequest
+}
 
 // Add event listeners
 // -------------------------------------------------------------
@@ -277,16 +273,7 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardAppURLInput').addEventListener('change', (event) => {
   document.getElementById('wizardURLBlankErrorAlert').style.display = 'none'

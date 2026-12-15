@@ -4,6 +4,7 @@ import * as exCommon from './exhibitera_app_common.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exSetup from './exhibitera_setup_common.js'
 import * as exFileSelectModal from './exhibitera_file_select_modal.js'
+import { DataSubsetModal } from '../../common/data_subset.js'
 
 function updateParser (update) {
   // Take a list of defaults and build the interface for editing them.
@@ -20,23 +21,13 @@ function updateParser (update) {
     }
   }
   if (update?.permissions) {
-    if ('audio' in update.permissions) {
-      document.getElementById('permissionsAudioInput').value = String(update.permissions.audio)
-    }
-    if ('refresh' in update.permissions) {
-      document.getElementById('permissionsRefreshInput').value = String(update.permissions.refresh)
-    }
-    if ('restart' in update.permissions) {
-      document.getElementById('permissionsRestartInput').value = String(update.permissions.restart)
-    }
-    if ('shutdown' in update.permissions) {
-      document.getElementById('permissionsShutdownInput').value = String(update.permissions.shutdown)
-    } else {
-      document.getElementById('permissionsShutdownInput').value = 'false'
-    }
-    if ('sleep' in update.permissions) {
-      document.getElementById('permissionsSleepInput').value = String(update.permissions.sleep)
-    }
+    // Show what Apps does for any permission that isn't set
+    const permissions = exUtilities.withPermissionDefaults(update.permissions)
+    document.getElementById('permissionsAudioInput').value = String(permissions.audio)
+    document.getElementById('permissionsRefreshInput').value = String(permissions.refresh)
+    document.getElementById('permissionsRestartInput').value = String(permissions.restart)
+    document.getElementById('permissionsShutdownInput').value = String(permissions.shutdown)
+    document.getElementById('permissionsSleepInput').value = String(permissions.sleep)
   }
   if (update?.smart_restart) {
     if ('state' in update.smart_restart) {
@@ -303,18 +294,34 @@ function populateAvailableData () {
 }
 
 function downloadDataAsCSV () {
-  // Download the currently selected data file as a CSV file.
+  // Download all of the currently selected data file as a CSV file.
 
   const name = document.getElementById('dataSelect').value
   exCommon.makeHelperRequest({
     method: 'GET',
-    endpoint: '/data/' + name + '/csv'
+    endpoint: '/data/' + encodeURIComponent(name) + '/csv'
   })
     .then((result) => {
       if (result?.success) {
         exSetup.downloadPlaintextFile(result.csv, name + '.csv')
       }
     })
+}
+
+// Downloads part of the selected data file: the records in a time range, with chosen columns
+const dataSubsetModal = new DataSubsetModal({
+  prefix: 'dataSubset',
+  modalId: 'dataSubsetModal',
+  request: (endpoint) => exCommon.makeHelperRequest({ method: 'GET', endpoint }),
+  save: (result, name) => exSetup.downloadPlaintextFile(result.csv, name + '.csv')
+})
+
+function showDataSubsetModal () {
+  // Show the modal for downloading part of the selected data file.
+
+  const name = document.getElementById('dataSelect').value
+  if (name === '') return
+  dataSubsetModal.show('/data/' + encodeURIComponent(name), name)
 }
 
 function showDeleteDataModal () {
@@ -369,10 +376,7 @@ function populateHelpTab () {
     rawResponse: true
   })
     .then((result) => {
-      const formattedText = markdownConverter.makeHtml(result)
-
-      // Add the formatted text
-      document.getElementById('mainHelpTextDiv').innerHTML = formattedText
+      document.getElementById('mainHelpTextDiv').innerHTML = markdownConverter.makeHtml(result)
     })
 }
 
@@ -600,6 +604,8 @@ document.getElementById('startFullscreenToggle').addEventListener('change', (eve
 document.getElementById('dataDownloadButton').addEventListener('click', downloadDataAsCSV)
 document.getElementById('dataSelectListRefreshButton').addEventListener('click', populateAvailableData)
 document.getElementById('dataDeleteShowModalButton').addEventListener('click', showDeleteDataModal)
+document.getElementById('dataDownloadSubsetShowModalButton').addEventListener('click', showDataSubsetModal)
+dataSubsetModal.bind()
 document.getElementById('deleteDataFromModalButton').addEventListener('click', deleteDataFromModal)
 
 // Lighting page
@@ -617,4 +623,4 @@ if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').match
 
 // Initialize popovers
 const popoverTriggerList = document.querySelectorAll('[data-bs-toggle="popover"]')
-const popoverList = [...popoverTriggerList].map(popoverTriggerEl => new bootstrap.Popover(popoverTriggerEl))
+popoverTriggerList.forEach((el) => bootstrap.Popover.getOrCreateInstance(el))

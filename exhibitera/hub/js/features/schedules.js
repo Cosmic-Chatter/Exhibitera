@@ -1,15 +1,65 @@
 /* global bootstrap */
 
 import * as exUtilities from '../../../common/utilities.js'
-import exConfig from '../../config.js'
-import * as exExhibit from './exhibits.js'
-import * as exTools from '../tools.js'
+
+import hubConfig from '../../config.js'
+import * as hubTools from '../tools.js'
+import * as hubUsers from './users.js'
+
+import { ActionConfigurator } from './action_config.js'
+import { ModalController } from './modal_controller.js'
+
+// Modal for creating or editing a schedule entry
+const scheduleEditModal = new ModalController({
+  id: 'scheduleEditModal',
+  defaultFields: [
+    { id: 'scheduleActionTimeInput', value: null },
+    { id: 'scheduleActionSelector', value: null },
+    { id: 'scheduleTargetSelector', value: null },
+    { id: 'scheduleValueSelector', value: null },
+    { id: 'scheduleNoteInput', value: '' }
+  ],
+  warningIDs: ['scheduleEditErrorAlert']
+})
+
+// Modal for creating a schedule from file
+const scheduleFromFileModal = new ModalController({
+  id: 'scheduleFromFileModal',
+  defaultFields: [
+    { id: 'scheduleFromFileKindSelect', value: 'monday' },
+    { id: 'scheduleFromFileDateSelect', value: null },
+    { id: 'scheduleFromFileModalFileInput', value: null }
+  ],
+  warningIDs: []
+})
+
+const scheduleActionConfigurator = new ActionConfigurator({
+  actionSelectorId: 'scheduleActionSelector',
+  targetSelectorId: 'scheduleTargetSelector',
+  targetSelectorLabelId: 'scheduleTargetSelectorLabel',
+  valueSelectorId: 'scheduleValueSelector',
+  valueSelectorLabelId: 'scheduleValueSelectorLabel',
+  modalId: 'scheduleEditModal',
+  errorAlertId: 'scheduleEditErrorAlert',
+  onError: () => scheduleEditModal.showWarning('scheduleEditErrorAlert'),
+  onErrorClear: () => scheduleEditModal.hideWarning('scheduleEditErrorAlert'),
+  extraElements: {
+    note: ['scheduleNoteInput']
+  }
+})
+
+const dateOptions = {
+  weekday: 'long',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric'
+}
 
 export function deleteSchedule (name) {
   // Send a message to Hub asking to delete the schedule
   // file with the given name. The name should not include ".ini"
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'DELETE',
     endpoint: '/schedule/' + name
   })
@@ -34,7 +84,7 @@ export function scheduleConvertToDateSpecific (date, dayName) {
     convert_from: dayName
   }
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'POST',
     endpoint: '/schedule/convert',
     params: requestDict
@@ -49,20 +99,14 @@ export function scheduleConvertToDateSpecific (date, dayName) {
 export function populateSchedule (schedule) {
   // Take a provided schedule and build the interface to show it.
 
-  document.getElementById('scheduleContainer').innerHTML = ''
+  document.getElementById('scheduleContainer').textContent = ''
   document.getElementById('dateSpecificScheduleAlert').style.display = 'none'
 
-  const allowEdit = exTools.checkPermission('schedule', 'edit')
+  const allowEdit = hubTools.checkPermission('schedule', 'edit')
 
   // Record the timestamp when this schedule was generated
-  exConfig.scheduleUpdateTime = schedule.updateTime
+  hubConfig.scheduleUpdateTime = schedule.updateTime
   const sched = schedule.schedule
-  const dateOptions = {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  }
 
   for (const day of sched) {
     // Apply a background color to date-specific schedules so that we
@@ -110,7 +154,7 @@ export function populateSchedule (schedule) {
 
     const dayNameSpan = document.createElement('span')
     dayNameSpan.style.fontSize = '24px'
-    dayNameSpan.innerHTML = dateStr
+    dayNameSpan.textContent = dateStr
     dayNameCol.appendChild(dayNameSpan)
 
     const menuCol = document.createElement('div')
@@ -137,7 +181,7 @@ export function populateSchedule (schedule) {
 
     const json = document.createElement('button')
     json.classList = 'dropdown-item'
-    json.innerHTML = 'Download as JSON'
+    json.textContent = 'Download as JSON'
     json.addEventListener('click', () => {
       downloadScheduleAsJSON(scheduleName)
     })
@@ -151,7 +195,7 @@ export function populateSchedule (schedule) {
       const editButton = document.createElement('button')
       editButton.classList = 'btn btn-primary btn-sm w-100'
       editButton.setAttribute('type', 'button')
-      editButton.innerHTML = addItemText
+      editButton.textContent = addItemText
       editButton.addEventListener('click', function () {
         scheduleConfigureEditModal(scheduleName, day.source)
       })
@@ -165,7 +209,7 @@ export function populateSchedule (schedule) {
       const convertButton = document.createElement('button')
       convertButton.classList = 'btn btn-warning btn-sm w-100'
       convertButton.setAttribute('type', 'button')
-      convertButton.innerHTML = 'Convert to date-specific'
+      convertButton.textContent = 'Convert to date-specific'
       convertButton.addEventListener('click', function () {
         scheduleConvertToDateSpecific(day.date, day.dayName)
       })
@@ -179,7 +223,7 @@ export function populateSchedule (schedule) {
       const deleteButton = document.createElement('button')
       deleteButton.classList = 'btn btn-danger btn-sm w-100'
       deleteButton.setAttribute('type', 'button')
-      deleteButton.innerHTML = 'Delete date-specific'
+      deleteButton.textContent = 'Delete date-specific'
       deleteButton.setAttribute('data-bs-toggle', 'popover')
       deleteButton.setAttribute('title', 'Are you sure?')
       deleteButton.setAttribute('data-bs-content', `<a id="Popover${day.date}" class='btn btn-danger w-100 schedule-delete'>Confirm</a>`)
@@ -188,7 +232,7 @@ export function populateSchedule (schedule) {
       // Note: The event listener to detect is the delete button is clicked is defined in webpage.js
       deleteButton.addEventListener('click', function () { deleteButton.focus() })
       deleteButtonCol.appendChild(deleteButton)
-      new bootstrap.Popover(deleteButton)
+      bootstrap.Popover.getOrCreateInstance(deleteButton)
     }
 
     const divider = document.createElement('div')
@@ -204,7 +248,7 @@ export function populateSchedule (schedule) {
     if (scheduleIDs.length === 0) {
       const noneContainer = document.createElement('div')
       noneContainer.classList = 'flex-grow-1 d-flex align-items-center justify-content-center fst-italic py-3'
-      noneContainer.innerHTML = 'No scheduled actions'
+      noneContainer.textContent = 'No scheduled actions'
       dayContainer.appendChild(noneContainer)
     } else {
       const entriesDiv = document.createElement('div')
@@ -228,10 +272,10 @@ export function populateSchedule (schedule) {
     }
   }
 
-  document.getElementById('Schedule_next_event').innerHTML = populateScheduleDescriptionHelper(schedule.nextEvent, true)
+  document.getElementById('Schedule_next_event').textContent = populateScheduleDescriptionHelper(schedule.nextEvent, true)
 }
 
-function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, allowEdit = exTools.checkPermission('schedule', 'edit')) {
+function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, allowEdit = hubTools.checkPermission('schedule', 'edit')) {
   // Take a dictionary of properties and build an HTML representation of the schedule entry.
 
   let description = null
@@ -246,7 +290,12 @@ function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, 
     if (Array.isArray(target) && target.length > 0) {
       target = target[0]
     }
-    description = `Set exhibition: ${exTools.getExhibitName(target.value)}`
+    description = `Set exhibition: ${hubTools.getExhibitName(target.value)}`
+  } else if (action === 'run_program') {
+    if (Array.isArray(target) && target.length > 0) {
+      target = target[0]
+    }
+    description = `Program: ${hubTools.getProgramName(target.uuid)}`
   } else if (action === 'note') {
     description = item.value
   } else if (action === 'clear_exhibition_mods') {
@@ -276,7 +325,7 @@ function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, 
     eventDescriptionOuterContainer.appendChild(eventDescriptionInnerContainer)
 
     const eventDescription = document.createElement('center')
-    eventDescription.innerHTML = description
+    eventDescription.textContent = description
     eventDescriptionOuterContainer.appendChild(eventDescription)
   } else {
     const eventTimeCol = document.createElement('div')
@@ -289,7 +338,7 @@ function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, 
 
     const eventTime = document.createElement('div')
     eventTime.classList = 'align-self-center justify-content-center'
-    eventTime.innerHTML = item.time
+    eventTime.textContent = formatTimeForLocale(item.time_in_seconds)
     eventTimeContainer.appendChild(eventTime)
 
     const eventDescriptionCol = document.createElement('div')
@@ -309,7 +358,7 @@ function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, 
     eventDescriptionOuterContainer.appendChild(eventDescriptionInnerContainer)
 
     const eventDescription = document.createElement('center')
-    eventDescription.innerHTML = description
+    eventDescription.textContent = description
     eventDescriptionOuterContainer.appendChild(eventDescription)
   }
 
@@ -323,9 +372,9 @@ function createScheduleEntryHTML (item, scheduleID, scheduleName, scheduleType, 
     eventEditButton.setAttribute('type', 'button')
     eventEditButton.style.borderStyle = 'solid'
     eventEditButton.style.border = '0px'
-    eventEditButton.innerHTML = 'Edit'
+    eventEditButton.textContent = 'Edit'
     eventEditButton.addEventListener('click', function () {
-      scheduleConfigureEditModal(scheduleName, scheduleType, false, scheduleID, item.time, action, target, value)
+      scheduleConfigureEditModal(scheduleName, scheduleType, false, scheduleID, item.time_in_seconds, action, target, value)
     })
     eventEditButtonCol.appendChild(eventEditButton)
   } else {
@@ -344,9 +393,9 @@ export function populateScheduleDescriptionHelper (eventList, includeTime) {
     return 'No more actions today'
   } else if (eventList.length === 1) {
     const event = eventList[0]
-    description += scheduleActionToDescription(event.action) + ' '
+    description += ActionConfigurator.actionToDescription(event.action) + ' '
     if ((description.trim() !== 'No action') && (event.action !== 'clear_exhibition_mods')) {
-      description += scheduleTargetToDescription(event.target, event.action)
+      description += ActionConfigurator.targetToDescription(event.target, event.action)
     }
   } else {
     const action = eventList[0].action
@@ -357,307 +406,55 @@ export function populateScheduleDescriptionHelper (eventList, includeTime) {
       }
     }
     if (allSame) {
-      description += scheduleActionToDescription(action) + ' multiple'
+      description += ActionConfigurator.actionToDescription(action) + ' multiple'
     } else {
       description = 'Multiple actions'
     }
   }
-
   if (includeTime) {
-    description += ' at ' + eventList[0].time
+    description += ' at ' + formatTimeForLocale(eventList[0].time_in_seconds)
   }
   return description
-}
-
-function scheduleActionToDescription (action) {
-  // Convert actions such as "power_on" to English text like "Power on"
-
-  switch (action) {
-    case 'clear_exhibition_mods':
-      return 'Clear exhibition modifications'
-    case 'power_off':
-      return 'Power off'
-    case 'power_on':
-      return 'Power on'
-    case 'refresh_page':
-      return 'Refresh'
-    case 'restart':
-      return 'Restart'
-    case 'set_definition':
-      return 'Set defintion for'
-    case 'set_dmx_scene':
-      return 'Set DMX scene for'
-    case 'set_exhibit':
-      return 'Set exhibit'
-    case '':
-      return 'No action'
-    default:
-      return action
-  }
-}
-
-function scheduleTargetToDescription (targetList, action = '') {
-  // Convert target uuids to English words
-
-  if (targetList == null) return 'none'
-
-  let target
-  if (Array.isArray(targetList)) {
-    // We have a list of target options
-
-    // Check if they are all either components or groups
-    let allComponents = true
-    let allGroups = true
-    for (const target of targetList) {
-      if (target.type !== 'component') allComponents = false
-      if (target.type !== 'group') allGroups = false
-    }
-
-    if (targetList.length > 10) {
-      if (allComponents) return String(targetList.length) + ' components'
-      if (allGroups) return String(targetList.length) + ' groups'
-      return 'multiple components'
-    } else if (targetList.length > 1) {
-      const numberNames = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten' }
-      if (allComponents) return numberNames[targetList.length] + ' components'
-      if (allGroups) return numberNames[targetList.length] + ' groups'
-      return 'multiple components'
-    } else if (targetList.length === 1) {
-      target = targetList[0]
-    } else {
-      return 'none'
-    }
-  } else {
-    // We have a single target object
-    target = targetList
-  }
-
-  if (target.type === 'all') {
-    return 'all components'
-  } else if (target.type === 'group') {
-    return 'all ' + exTools.getGroupName(target.uuid)
-  } else if (target.type === 'component') {
-    if (target?.uuid) {
-      const component = exTools.getExhibitComponent(target.uuid)
-      if (component) return component.id
-    }
-  } else if (target.type === 'value') {
-    if (action === 'set_exhibit') return exTools.getExhibitName(target.value)
-    return target.value
-  } else return target
-}
-
-export function actionTargetSelectorPopulateOptions (targetSelector, optionsToAdd) {
-  // Helper function for setScheduleActionTargetSelector that populates the target selector with the right options.
-
-  if (optionsToAdd.includes('All')) {
-    targetSelector.appendChild(new Option('All', JSON.stringify({ type: 'all' })))
-  }
-  if (optionsToAdd.includes('Groups')) {
-    const sep = new Option('Groups', null)
-    sep.disabled = true
-    targetSelector.appendChild(sep)
-    for (const item of exConfig.componentGroups) {
-      let groupName
-      try {
-        if (item.group === 'Default') {
-          groupName = 'Default'
-        } else {
-          groupName = exTools.getGroup(item.group).name
-        }
-      } catch {
-        groupName = 'Unknown group'
-      }
-      targetSelector.appendChild(new Option(groupName, JSON.stringify(
-        {
-          type: 'group',
-          uuid: item.group
-        }
-      )))
-    }
-  }
-  if (optionsToAdd.includes('ExhibitComponents') || optionsToAdd.includes('Projectors')) {
-    const sep = new Option('Components', null)
-    sep.disabled = true
-    targetSelector.appendChild(sep)
-
-    const sortedComponents = exTools.sortExhibitComponentsByID()
-
-    if (optionsToAdd.includes('ExhibitComponents')) {
-      for (const item of sortedComponents) {
-        if (item.type === 'exhibit_component' && item.status !== exConfig.STATUS.STATIC) {
-          targetSelector.appendChild(new Option(item.id, JSON.stringify(
-            {
-              type: 'component',
-              uuid: item.uuid
-            }
-          )))
-        }
-      }
-    }
-    if (optionsToAdd.includes('Projectors')) {
-      for (const item of sortedComponents) {
-        if (item.type === 'projector') {
-          targetSelector.appendChild(new Option(item.id, JSON.stringify(
-            {
-              type: 'component',
-              uuid: item.uuid
-            }
-          )))
-        }
-      }
-    }
-  }
 }
 
 export function setScheduleActionTargetSelector (action = null, target = null) {
   // Helper function to show/hide the select element for picking the target
   // of an action when appropriate
 
-  if (action == null) action = document.getElementById('scheduleActionSelector').value
-
-  const targetSelector = document.getElementById('scheduleTargetSelector')
-  const targetSelectorLabel = document.getElementById('scheduleTargetSelectorLabel')
-  const valueSelector = document.getElementById('scheduleValueSelector')
-  const valueSelectorLabel = document.getElementById('scheduleValueSelectorLabel')
-  const noteInput = document.getElementById('scheduleNoteInput')
-
-  if (action === 'set_exhibit') {
-    // Fill the target selector with a list of available exhiits
-    targetSelector.multiple = false
-    targetSelector.innerText = ''
-    const availableExhibits = Array.from(document.querySelectorAll('#exhibitSelect option'))
-
-    for (const item of availableExhibits) {
-      targetSelector.appendChild(new Option(exTools.getExhibitName(item.value), JSON.stringify({
-        type: 'value',
-        value: item.value
-      })))
-    }
-    targetSelector.style.display = 'block'
-    targetSelectorLabel.style.display = 'block'
-    noteInput.style.display = 'none'
-  } else if (['power_on', 'power_off', 'refresh_page', 'restart', 'set_definition', 'set_dmx_scene'].includes(action)) {
-    // Fill the target selector with the list of groups and components, plus an option for all.
-    targetSelector.innerText = ''
-
-    if (['power_on', 'power_off'].includes(action)) {
-      targetSelector.multiple = true
-      actionTargetSelectorPopulateOptions(targetSelector, ['All', 'Groups', 'ExhibitComponents', 'Projectors'])
-    } else if (['refresh_page', 'restart'].includes(action)) {
-      targetSelector.multiple = true
-      actionTargetSelectorPopulateOptions(targetSelector, ['All', 'Groups', 'ExhibitComponents'])
-    } else if (['set_definition', 'set_dmx_scene'].includes(action)) {
+  scheduleActionConfigurator.configureTargetSelector(action, target, {
+    set_exhibit: ({ targetSelector, targetSelectorLabel }) => {
       targetSelector.multiple = false
-      actionTargetSelectorPopulateOptions(targetSelector, ['ExhibitComponents'])
+      targetSelector.innerText = ''
+      const availableExhibits = Array.from(document.querySelectorAll('#exhibitSelect option'))
+      for (const item of availableExhibits) {
+        targetSelector.appendChild(new Option(hubTools.getExhibitName(item.value), JSON.stringify({
+          type: 'value',
+          value: item.value
+        })))
+      }
+      targetSelector.style.display = 'block'
+      targetSelectorLabel.style.display = 'block'
+    },
+    run_program: ({ targetSelector, targetSelectorLabel }) => {
+      targetSelector.multiple = false
+      targetSelector.innerText = ''
+      for (const program of hubConfig.programs) {
+        targetSelector.appendChild(new Option(program.name, JSON.stringify({
+          type: 'program',
+          uuid: program.uuid
+        })))
+      }
+      targetSelector.style.display = 'block'
+      targetSelectorLabel.style.display = 'block'
     }
-    targetSelector.style.display = 'block'
-    targetSelectorLabel.style.display = 'block'
-
-    // For certain actions, we want to then populare the value selector
-    if (['set_definition', 'set_dmx_scene'].includes(action)) {
-      setScheduleActionValueSelector(action, target)
-    } else {
-      valueSelector.style.display = 'none'
-      valueSelectorLabel.style.display = 'none'
-    }
-    noteInput.style.display = 'none'
-  } else if (action === 'note') {
-    targetSelector.style.display = 'none'
-    targetSelectorLabel.style.display = 'none'
-    targetSelector.value = null
-    valueSelector.style.display = 'none'
-    valueSelectorLabel.style.display = 'none'
-    noteInput.style.display = 'block'
-  } else if (action === 'clear_exhibition_mods') {
-    targetSelector.style.display = 'none'
-    targetSelectorLabel.style.display = 'none'
-    targetSelector.value = null
-    valueSelector.style.display = 'none'
-    valueSelectorLabel.style.display = 'none'
-    noteInput.style.display = 'none'
-  } else {
-    targetSelector.style.display = 'none'
-    targetSelectorLabel.style.display = 'none'
-    targetSelector.value = null
-    valueSelector.style.display = 'none'
-    valueSelectorLabel.style.display = 'none'
-    noteInput.style.display = 'none'
-  }
+  })
 }
 
 export async function setScheduleActionValueSelector (action = null, target = null) {
   // Helper function to show/hide the select element for picking the value
   // of an action when appropriate
 
-  if (action == null) action = document.getElementById('scheduleActionSelector').value
-  if (target == null) target = JSON.parse(document.getElementById('scheduleTargetSelector').value)
-  if (Array.isArray(target)) target = target[0]
-
-  if (['set_definition', 'set_dmx_scene'].includes(action) === false) {
-    console.log('setScheduleActionValueSelector: invalid action type!')
-    return
-  }
-
-  const valueSelector = document.getElementById('scheduleValueSelector')
-  const valueSelectorLabel = document.getElementById('scheduleValueSelector')
-  valueSelector.innerText = ''
-
-  let component
-
-  try {
-    component = exTools.getExhibitComponent(target.uuid)
-  } catch {
-    console.log('Cannot connect to component:', target)
-    return
-  }
-
-  const errorAlert = document.getElementById('scheduleEditErrorAlert')
-  if (component == null || (component?.helperAddress ?? '') === '') {
-    errorAlert.innerHTML = 'This component is not responding'
-    errorAlert.style.display = 'block'
-    valueSelector.style.display = 'none'
-    valueSelectorLabel.style.display = 'none'
-    return
-  } else {
-    errorAlert.style.display = 'none'
-  }
-
-  if (action === 'set_definition') {
-    const response = await component.makeRequest({
-      method: 'GET',
-      endpoint: '/definitions'
-    })
-    if (response.success && response.success === true) {
-      // Convert the dictionary to an array, sorted by app ID
-      const appDict = exTools.sortDefinitionsByApp(response.definitions)
-      for (const app of Object.keys(appDict).sort()) {
-        const header = new Option(exUtilities.appNameToDisplayName(app))
-        header.disabled = true
-        valueSelector.appendChild(header)
-
-        for (const def of appDict[app]) {
-          const option = new Option(def.name, def.uuid)
-          valueSelector.appendChild(option)
-        }
-      }
-    }
-  } else if (action === 'set_dmx_scene') {
-    const response = await component.makeRequest({
-      method: 'GET',
-      endpoint: '/DMX/scenes'
-    })
-    if (response?.success === true) {
-      for (const scene of response.scenes) {
-        valueSelector.appendChild(new Option(scene.name, scene.uuid))
-      }
-    }
-  }
-
-  // In the case of editing an action, preselect any existing values
-  valueSelector.value = document.getElementById('scheduleEditModal').dataset.currentValue
-  valueSelector.style.display = 'block'
-  valueSelectorLabel.style.display = 'block'
+  await scheduleActionConfigurator.configureValueSelector(action, target)
 }
 
 export function scheduleConfigureEditModal (scheduleName,
@@ -671,7 +468,7 @@ export function scheduleConfigureEditModal (scheduleName,
   // Set up and then show the modal that enables editing a scheduled event
   // or adding a new one
 
-  const scheduleEditModal = document.getElementById('scheduleEditModal')
+  scheduleEditModal.reset()
 
   // If currentScheduleID == null, we are adding a new schedule item, so create a unique ID
   if (currentScheduleID == null) {
@@ -685,50 +482,44 @@ export function scheduleConfigureEditModal (scheduleName,
   targetSelectorLabel.style.display = 'none'
   document.getElementById('scheduleValueSelector').style.display = 'none'
   document.getElementById('scheduleValueSelectorLabel').style.display = 'none'
-  document.getElementById('scheduleEditErrorAlert').style.display = 'none'
 
   const noteInput = document.getElementById('scheduleNoteInput')
   noteInput.style.display = 'none'
-  noteInput.value = ''
 
   // Tag the modal with a bunch of data that we can read if needed when
   // submitting the change
-  scheduleEditModal.dataset.scheduleName = scheduleName
-  scheduleEditModal.dataset.scheduleID = currentScheduleID
-  scheduleEditModal.dataset.isAddition = isAddition
-  scheduleEditModal.dataset.currentTime = currentTime
-  scheduleEditModal.dataset.currentAction = currentAction
-  scheduleEditModal.dataset.currentTarget = currentTarget
-  scheduleEditModal.dataset.currentValue = currentValue
 
-  // Set the modal title
+  scheduleEditModal.setData('scheduleName', scheduleName)
+  scheduleEditModal.setData('scheduleID', currentScheduleID)
+  scheduleEditModal.setData('isAddition', isAddition)
+  // scheduleEditModal.setData('currentTime', currentTime)
+  // scheduleEditModal.setData('currentAction', currentAction)
+  // scheduleEditModal.setData('currentTarget', currentTarget)
+  // scheduleEditModal.setData('currentValue', currentValue)
+
   if (isAddition) {
-    document.getElementById('scheduleEditModalTitle').innerText = 'Add action'
-  } else {
-    document.getElementById('scheduleEditModalTitle').innerText = 'Edit action'
-  }
+    scheduleEditModal.setTitle('Add action')
+  } else scheduleEditModal.setTitle('Edit action')
 
   // Set the scope notice so that users know what their change will affect
-  const dateOptions = {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  }
   if (type === 'date-specific') {
     // Parse the date into a string
     const dateSplit = scheduleName.split('-')
     const date = new Date(parseInt(dateSplit[0]), parseInt(dateSplit[1]) - 1, parseInt(dateSplit[2]))
     const dateStr = date.toLocaleDateString(undefined, dateOptions)
-    document.getElementById('scheduleEditScopeAlert').innerHTML = `This change will only affect ${dateStr}`
+    document.getElementById('scheduleEditScopeAlert').textContent = `This change will only affect ${dateStr}`
   } else {
-    document.getElementById('scheduleEditScopeAlert').innerHTML = `This change will affect all ${scheduleName.charAt(0).toUpperCase() + scheduleName.slice(1)}s`
+    document.getElementById('scheduleEditScopeAlert').textContent = `This change will affect all ${scheduleName.charAt(0).toUpperCase() + scheduleName.slice(1)}s`
   }
+
+  scheduleActionConfigurator.editing(isAddition ? null : currentTarget, isAddition ? null : currentValue)
 
   // If we're editing an existing action, pre-fill the current options
   if (isAddition === false) {
-    document.getElementById('scheduleActionTimeInput').value = currentTime
-    document.getElementById('scheduleActionSelector').value = currentAction
+    scheduleEditModal.populate([
+      { id: 'scheduleActionTimeInput', value: formatTimeForLocale(currentTime) },
+      { id: 'scheduleActionSelector', value: currentAction }
+    ])
 
     if (currentAction === 'note') {
       document.getElementById('scheduleNoteInput').value = currentValue
@@ -739,36 +530,23 @@ export function scheduleConfigureEditModal (scheduleName,
       if (currentTarget != null) {
         setScheduleActionTargetSelector(currentAction, currentTarget)
 
-        if (Array.isArray(currentTarget)) {
-          // We need to stringify each of the items in the list
-          const tempArray = currentTarget.map(target => JSON.stringify(target))
-
-          for (const option of targetSelector.options) {
-            option.selected = tempArray.includes(option.value)
-          }
-        } else {
-          targetSelector.value = JSON.stringify(currentTarget)
-        }
+        scheduleActionConfigurator.selectTargets(currentTarget)
 
         // Show the target selector and its label
         targetSelector.style.display = 'block'
         targetSelectorLabel.style.display = 'block'
       }
     }
-  } else {
-    document.getElementById('scheduleActionTimeInput').value = null
-    document.getElementById('scheduleActionSelector').value = null
-    targetSelector.value = null
   }
 
-  exUtilities.showModal('#scheduleEditModal')
+  scheduleEditModal.show()
 }
 
 export function sendScheduleUpdateFromModal () {
   // Gather necessary info from the schedule editing modal and send a
   // message to Hub asking to add the given action
 
-  const scheduleName = document.getElementById('scheduleEditModal').dataset.scheduleName
+  const scheduleName = scheduleEditModal.getData('scheduleName')
   const time = document.getElementById('scheduleActionTimeInput').value.trim()
   const action = document.getElementById('scheduleActionSelector').value
   const targetSelector = document.getElementById('scheduleTargetSelector')
@@ -790,28 +568,30 @@ export function sendScheduleUpdateFromModal () {
   } else {
     value = document.getElementById('scheduleValueSelector').value
   }
-  const scheduleID = document.getElementById('scheduleEditModal').dataset.scheduleID
+  const scheduleID = scheduleEditModal.getData('scheduleID')
 
   const editErrorAlert = document.getElementById('scheduleEditErrorAlert')
   if (time === '' || time == null) {
-    editErrorAlert.innerText = 'You must specifiy a time for the action'
-    editErrorAlert.style.display = 'block'
+    editErrorAlert.innerText = 'You must specify a time for the action'
+    scheduleEditModal.showWarning('scheduleEditErrorAlert')
     return
-  } else if (action == null) {
-    editErrorAlert.innerText = 'You must specifiy an action'
-    editErrorAlert.style.display = 'block'
+  } else if (action === '' || action == null) {
+    editErrorAlert.innerText = 'You must specify an action'
+    scheduleEditModal.showWarning('scheduleEditErrorAlert')
     return
-  } else if (action === 'set_exhibit' && target == null) {
-    editErrorAlert.innerText = 'You must specifiy an exhibition to set'
-    editErrorAlert.style.display = 'block'
+  } else if (action === 'set_exhibit' && (target == null || target.length === 0)) {
+    editErrorAlert.innerText = 'You must specify an exhibition to set'
+    scheduleEditModal.showWarning('scheduleEditErrorAlert')
     return
-  } else if (['power_on', 'power_off', 'refresh_page', 'restart'].includes(action) && target == null) {
-    editErrorAlert.innerText = 'You must specifiy a target for this action'
-    editErrorAlert.style.display = 'block'
+  } else if (action === 'run_program' && target.length === 0) {
+    editErrorAlert.innerText = 'You must specify a target for this action'
+    scheduleEditModal.showWarning('scheduleEditErrorAlert')
     return
-  } else if (['set_deinition', 'set_dmx_scene'].includes(value) && value == null) {
-    editErrorAlert.innerText = 'You must specifiy a value for this action'
-    editErrorAlert.style.display = 'block'
+  }
+  const problem = scheduleActionConfigurator.problemWith(action, target, value)
+  if (problem != null) {
+    editErrorAlert.innerText = problem
+    scheduleEditModal.showWarning('scheduleEditErrorAlert')
     return
   }
 
@@ -822,14 +602,14 @@ export function sendScheduleUpdateFromModal () {
     value_to_set: value
   }
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'POST',
     endpoint: '/schedule/' + scheduleName + '/action/' + scheduleID + '/update',
     params: requestDict
   })
     .then((update) => {
-      if (update?.success) {
-        exUtilities.hideModal('#scheduleEditModal')
+      if (update.success) {
+        scheduleEditModal.hide()
         populateSchedule(update)
         if (document.getElementById('manageFutureDateModal').classList.contains('show')) {
           populateFutureDateCalendarInput()
@@ -846,17 +626,16 @@ export function scheduleDeleteActionFromModal () {
   // Gather necessary info from the schedule editing modal and send a
   // message to Hub asking to delete the given action
 
-  const scheduleEditModal = document.getElementById('scheduleEditModal')
-  const scheduleName = scheduleEditModal.dataset.scheduleName
-  const scheduleID = scheduleEditModal.dataset.scheduleID
+  const scheduleName = scheduleEditModal.getData('scheduleName')
+  const scheduleID = scheduleEditModal.getData('scheduleID')
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'DELETE',
     endpoint: '/schedule/' + scheduleName + '/action/' + scheduleID
   })
     .then((update) => {
-      if (update?.success) {
-        exUtilities.hideModal('#scheduleEditModal')
+      if (update.success) {
+        scheduleEditModal.hide()
         populateSchedule(update)
         if (document.getElementById('manageFutureDateModal').classList.contains('show')) {
           populateFutureDateCalendarInput()
@@ -868,10 +647,10 @@ export function scheduleDeleteActionFromModal () {
 export function showManageFutureDateModal () {
   // Prepare the modal and show it.
 
-  const allowEdit = exTools.checkPermission('schedule', 'edit')
+  const allowEdit = hubTools.checkPermission('schedule', 'edit')
 
   // Clear any existing entries
-  document.getElementById('manageFutureDateEntryList').innerHTML = ''
+  document.getElementById('manageFutureDateEntryList').textContent = ''
   document.getElementById('manageFutureDateCalendarInput').value = ''
   populateFutureDatesList()
   document.getElementById('manageFutureDateAddActionButton').style.display = 'none'
@@ -879,11 +658,13 @@ export function showManageFutureDateModal () {
   document.getElementById('manageFutureDateDownloadAsJSONDropdown').style.display = 'none'
 
   if (allowEdit) {
-    document.getElementById('manageFutureDateModal').querySelector('.modal-title').innerHTML = 'Manage a future date'
+    document.getElementById('manageFutureDateModal').querySelector('.modal-title').textContent = 'Manage a future date'
     document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = 'block'
+    // A viewer may have hidden it, if they used the dialog before an editor logged in
+    document.getElementById('manageFutureDateCalendarInput').style.display = ''
     document.getElementById('manageFutureDateEntryList').classList.add('mt-3')
   } else {
-    document.getElementById('manageFutureDateModal').querySelector('.modal-title').innerHTML = 'View a future date'
+    document.getElementById('manageFutureDateModal').querySelector('.modal-title').textContent = 'View a future date'
     document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = 'none'
     document.getElementById('manageFutureDateCalendarInput').style.display = 'none'
     document.getElementById('manageFutureDateEntryList').classList.remove('mt-3')
@@ -895,14 +676,14 @@ export function showManageFutureDateModal () {
 function populateFutureDatesList () {
   // Get a list of upcoming dates with special schedules and build GUI elements for them.
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'GET',
     endpoint: '/schedule/date_specific/list'
   })
     .then((result) => {
       if (result.success === true) {
         const availableDatesList = document.getElementById('manageFutureDateAvailableSchedulesList')
-        availableDatesList.innerHTML = ''
+        availableDatesList.textContent = ''
         const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }
 
         const sortedSchedules = result.schedules.sort((date1, date2) => {
@@ -915,7 +696,7 @@ function populateFutureDatesList () {
 
           // Build the date string
           const dateObj = new Date(date + 'T00:00')
-          button.innerHTML = dateObj.toLocaleDateString(undefined, options)
+          button.textContent = dateObj.toLocaleDateString(undefined, options)
 
           button.addEventListener('click', (event) => {
             document.getElementById('manageFutureDateCalendarInput').value = date
@@ -937,11 +718,11 @@ function populateFutureDatesList () {
 export function populateFutureDateCalendarInput () {
   // Called when the user selects a date on the manageFutureDateModal
 
-  const allowEdit = exTools.checkPermission('schedule', 'edit')
+  const allowEdit = hubTools.checkPermission('schedule', 'edit')
 
   const date = document.getElementById('manageFutureDateCalendarInput').value
   const scheduleList = document.getElementById('manageFutureDateEntryList')
-  scheduleList.innerHTML = ''
+  scheduleList.textContent = ''
   const availableDatesList = document.getElementById('manageFutureDateAvailableSchedulesList')
 
   for (const el of availableDatesList.querySelectorAll('.futureEventDateButton')) {
@@ -949,20 +730,21 @@ export function populateFutureDateCalendarInput () {
   }
 
   if (date === '') {
-    document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = 'block'
+    document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = allowEdit ? 'block' : 'none'
     document.getElementById('manageFutureDateAddActionButton').style.display = 'none'
     document.getElementById('manageFutureDateDeleteScheduleButton').style.display = 'none'
     document.getElementById('manageFutureDateDownloadAsJSONDropdown').style.display = 'none'
     return
   }
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'GET',
     endpoint: '/schedule/' + date
   })
     .then((day) => {
       if (day.success === false) {
-        document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = 'block'
+        // Only an editor may create a schedule for this date
+        document.getElementById('manageFutureDateCreateScheduleButtonContainer').style.display = allowEdit ? 'block' : 'none'
         document.getElementById('manageFutureDateAddActionButton').style.display = 'none'
         document.getElementById('manageFutureDateDeleteScheduleButton').style.display = 'none'
         document.getElementById('manageFutureDateDownloadAsJSONDropdown').style.display = 'none'
@@ -972,8 +754,9 @@ export function populateFutureDateCalendarInput () {
         if (allowEdit) {
           document.getElementById('manageFutureDateAddActionButton').style.display = 'block'
           document.getElementById('manageFutureDateDeleteScheduleButton').style.display = 'block'
-          document.getElementById('manageFutureDateDownloadAsJSONDropdown').style.display = 'block'
         }
+        // Viewers may download it too, as they can each day of the weekly schedule
+        document.getElementById('manageFutureDateDownloadAsJSONDropdown').style.display = 'block'
 
         // Find the appropriate button and highlight it
         document.getElementById('futureDateButton_' + date).classList.replace('btn-info', 'btn-success')
@@ -1004,7 +787,7 @@ export function convertFutureScheduleFromModal () {
   const dateObj = new Date(date + 'T00:00')
   const dayOfWeek = dateObj.toLocaleDateString(undefined, { weekday: 'long' })
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'POST',
     endpoint: '/schedule/convert',
     params: {
@@ -1020,7 +803,7 @@ export function convertFutureScheduleFromModal () {
 export function downloadScheduleAsJSON (name) {
   // Get the given schedule as JSON from Hub and download for the user.
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'GET',
     endpoint: '/schedule/' + name + '/JSONString'
   })
@@ -1031,9 +814,11 @@ export function downloadScheduleAsJSON (name) {
           type: 'text/plain'
         })
         const a = document.createElement('a')
-        a.href = window.URL.createObjectURL(fileBlob)
+        const objectUrl = window.URL.createObjectURL(fileBlob)
+        a.href = objectUrl
         a.download = name + '.json'
         a.click()
+        window.URL.revokeObjectURL(objectUrl)
       }
     })
 }
@@ -1042,18 +827,20 @@ export function showScheduleFromFileModal () {
   // Prepare the scheduleFromFileModal and show it.
 
   // Reset fields
-  document.getElementById('scheduleFromFileKindSelect').value = 'monday'
+  scheduleFromFileModal.reset()
+
   onCreateScheduleFromFileTypeSelect()
-  const fileDateSelect = document.getElementById('scheduleFromFileDateSelect')
-  fileDateSelect.value = null
-  fileDateSelect.style.display = 'none'
-  document.getElementById('scheduleFromFileModalFileInputLabel').innerHTML = 'Select file'
-  document.getElementById('scheduleFromFileModalFileInput').value = null
-  document.getElementById('scheduleFromFileNewSchedule').innerHTML = ''
-  document.getElementById('scheduleFromFileModal').dataset.schedule = ''
+
+  document.getElementById('scheduleFromFileDateSelect').style.display = 'none'
+
+  document.getElementById('scheduleFromFileModalFileInputLabel').textContent = 'Select file'
+  document.getElementById('scheduleFromFileNewSchedule').textContent = ''
+
   document.getElementById('scheduleFromFileModalSubmitButton').style.display = 'none'
 
-  exUtilities.showModal('#scheduleFromFileModal')
+  scheduleFromFileModal.setData('schedule', '')
+
+  scheduleFromFileModal.show()
 }
 
 export function onScheduleFromFileModalFileInputChange (event) {
@@ -1061,7 +848,7 @@ export function onScheduleFromFileModalFileInputChange (event) {
 
   const file = event.target.files[0]
 
-  document.getElementById('scheduleFromFileModalFileInputLabel').innerHTML = file.name
+  document.getElementById('scheduleFromFileModalFileInputLabel').textContent = file.name
 }
 
 export function onscheduleFromFileDateSelectChange () {
@@ -1092,7 +879,7 @@ export function previewScheduleFromFile () {
 export function createScheduleFromFile () {
   // Submit the upoaded schedule to Hub for creation.
 
-  const jsonStr = document.getElementById('scheduleFromFileModal').dataset.schedule
+  const jsonStr = scheduleFromFileModal.getData('schedule')
   if (jsonStr == null || jsonStr === '') return
   const schedule = JSON.parse(jsonStr)
 
@@ -1105,7 +892,7 @@ export function createScheduleFromFile () {
     if (name == null || name === '') return
   }
 
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'POST',
     endpoint: '/schedule/create',
     params: {
@@ -1115,7 +902,7 @@ export function createScheduleFromFile () {
   })
     .then((response) => {
       if (response.success === true) {
-        exUtilities.hideModal('#scheduleFromFileModal')
+        scheduleFromFileModal.hide()
       }
     })
 }
@@ -1127,7 +914,7 @@ async function previewJSONSchedule (jsonStr) {
 
   const newScheduleEl = document.getElementById('scheduleFromFileNewSchedule')
   const type = document.getElementById('scheduleFromFileKindSelect').value
-  newScheduleEl.innerHTML = ''
+  newScheduleEl.textContent = ''
 
   // Sort schedule IDs in time order
   const scheduleIDs = Object.keys(schedule)
@@ -1149,7 +936,7 @@ async function previewJSONSchedule (jsonStr) {
 
 function _getSecondsFromMidnight (timeString) {
   return new Promise(function (resolve, reject) {
-    exTools.makeServerRequest({
+    hubTools.makeServerRequest({
       method: 'POST',
       endpoint: '/schedule/getSecondsFromMidnight',
       params: { time_str: String(timeString) }
@@ -1167,7 +954,7 @@ export function onCreateScheduleFromFileTypeSelect () {
 
   if (name === 'date-specific') {
     document.getElementById('scheduleFromFileDateSelect').style.display = 'block'
-    document.getElementById('scheduleFromFileCurrentSchedule').innerHTML = ''
+    document.getElementById('scheduleFromFileCurrentSchedule').textContent = ''
     return
   }
   document.getElementById('scheduleFromFileDateSelect').style.display = 'none'
@@ -1179,13 +966,13 @@ function _scheduleFromFilePreviewCurrentSchedule (name, kind, retry = false) {
   // `kind` should be one of ['day-specific', 'date-specific']
 
   const currentScheduleEl = document.getElementById('scheduleFromFileCurrentSchedule')
-  exTools.makeServerRequest({
+  hubTools.makeServerRequest({
     method: 'GET',
     endpoint: '/schedule/' + name
   })
     .then((response) => {
       if (response.success === true) {
-        currentScheduleEl.innerHTML = ''
+        currentScheduleEl.textContent = ''
 
         // Loop through the schedule elements and add a row for each
         const scheduleIDs = Object.keys(response.schedule)
@@ -1211,4 +998,33 @@ function _scheduleFromFilePreviewCurrentSchedule (name, kind, retry = false) {
         _scheduleFromFilePreviewCurrentSchedule(dayStr, 'day-specific', true)
       }
     })
+}
+
+export function formatTimeForLocale (timeInSeconds, locale = navigator.language) {
+  const totalSeconds = Math.round(timeInSeconds) % 86400 // wrap in case >= 24h
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+
+  const date = new Date(Date.UTC(2000, 0, 1, hours, minutes, seconds))
+
+  const options = {
+    timeZone: 'UTC',
+    hour: 'numeric',
+    minute: '2-digit'
+  }
+
+  // Format time to match the user's preference (if they have auto set, set nothing)
+  const timeFormat = hubUsers.checkUserPreference('time_format')
+  if (timeFormat === '12-hour') {
+    options.hour12 = true
+  } else if (timeFormat === '24-hour') {
+    options.hour12 = false
+  }
+
+  if (seconds !== 0) {
+    options.second = '2-digit'
+  }
+
+  return date.toLocaleTimeString(locale, options)
 }

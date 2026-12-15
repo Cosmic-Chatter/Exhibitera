@@ -1,6 +1,5 @@
 /* global bootstrap */
 
-import exConfig from '../../common/config.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
@@ -30,13 +29,7 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Media')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Media')
   } else if (currentPage === 'Media') {
     const firstName = document.getElementById('wizardSelectFirstImageButton').dataset.filename
     const lastName = document.getElementById('wizardSelectLastImageButton').dataset.filename
@@ -95,15 +88,7 @@ async function wizardCreateDefinition () {
     video_mode: 'cover'
   })
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('timelapse_viewer')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 async function clearDefinitionInput (full = true) {
@@ -345,16 +330,7 @@ let matchedFiles = []
 // Wizard
 
 // Connect the forward and back buttons
-Array.from(document.querySelectorAll('.wizard-forward')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-})
-Array.from(document.querySelectorAll('.wizard-back')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-})
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardManageContentButton').addEventListener('click', () => {
   exFileSelect.createFileSelectionModal({ manage: true, filetypes: ['image', 'video'] })
@@ -368,7 +344,7 @@ for (const id of ['wizardSelectFirstImageButton', 'wizardSelectLastImageButton']
       .then((result) => {
         if (result != null && result.length > 0) {
           event.target.setAttribute('data-filename', result[0])
-          event.target.innerHTML = result[0]
+          event.target.textContent = result[0]
         }
       })
   })
@@ -397,8 +373,8 @@ document.getElementById('selectConversionVideoButton').addEventListener('click',
     .then((result) => {
       if (result != null && result.length > 0) {
         event.target.setAttribute('data-filename', result[0])
-        event.target.innerHTML = result[0]
-        document.getElementById('fileConversionVideoPreview').src = exCommon.config.helperAddress + exConfig.api + '/files/' + result[0] + '/thumbnail'
+        event.target.textContent = result[0]
+        document.getElementById('fileConversionVideoPreview').src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + result[0] + '/thumbnail'
 
         exCommon.makeHelperRequest({
           method: 'GET',
@@ -429,7 +405,7 @@ document.getElementById('selectFirstImageButton').addEventListener('click', (eve
     .then((result) => {
       if (result != null && result.length > 0) {
         event.target.setAttribute('data-filename', result[0])
-        event.target.innerHTML = result[0]
+        event.target.textContent = result[0]
       }
     })
 })
@@ -438,7 +414,7 @@ document.getElementById('selectLastImageButton').addEventListener('click', (even
     .then((result) => {
       if (result != null && result.length > 0) {
         event.target.setAttribute('data-filename', result[0])
-        event.target.innerHTML = result[0]
+        event.target.textContent = result[0]
       }
     })
 })
@@ -498,10 +474,7 @@ Array.from(document.getElementsByClassName('attractor-check')).forEach((el) => {
 })
 
 // Font upload
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Realtime-sliders should adjust as we drag them
 Array.from(document.querySelectorAll('.realtime-slider')).forEach((el) => {
@@ -520,7 +493,7 @@ exSetup.configure({
   blankDefinition: {
     attractor: {
       attractor_background: '#000000b7',
-      font: '/_fonts/OpenSans-Bold.ttf',
+      font: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
       text_color: '#f5f5f0'
     },
     behavior: {},

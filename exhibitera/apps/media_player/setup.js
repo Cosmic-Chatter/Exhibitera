@@ -1,6 +1,5 @@
 /* global bootstrap */
 
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -63,7 +62,7 @@ function wizardPopulateContent (files, clear = false) {
       thumb = document.createElement('img')
       thumb.classList = 'w-100 rounded'
     }
-    thumb.src = exConfig.api + '/files/' + filename + '/thumbnail'
+    thumb.src = exCommon.config.api + '/files/' + filename + '/thumbnail'
     thumbCol.appendChild(thumb)
 
     const titleCol = document.createElement('div')
@@ -135,13 +134,7 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Content')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Content')
   } else if (currentPage === 'Content') {
     const wizardContentRow = document.getElementById('wizardContentRow')
     if (wizardContentRow.children.length === 0) {
@@ -240,15 +233,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('media_player')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 async function clearDefinitionInput (full = true) {
@@ -324,14 +309,12 @@ function editDefinition (uuid = '') {
   document.getElementById('progressIndicatorSizeSelect').value = def?.behavior?.progress_indicator?.size ?? '1'
 
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background)
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {}, { mode: 'color', color: '#000' })
+  exSetup.showDefinitionStyle(def)
 
   // Set the appropriate values for the watermark
   if ((def?.watermark?.file ?? '') !== '') {
     const watermarkSelect = document.getElementById('watermarkSelect')
-    watermarkSelect.innerHTML = def.watermark.file
+    watermarkSelect.textContent = def.watermark.file
     watermarkSelect.setAttribute('data-filename', def.watermark.file)
   }
   exSetup.createAdvancedSlider(document.getElementById('watermarkXPos'), def?.watermark?.x_position)
@@ -405,7 +388,7 @@ function createItemHTML (item, num) {
 
   const number = document.createElement('div')
   number.classList = 'w-100 fw-bold h4 mb-3'
-  number.innerHTML = num
+  number.textContent = num
   numberCol.appendChild(number)
 
   const nameCol = document.createElement('div')
@@ -414,7 +397,7 @@ function createItemHTML (item, num) {
 
   const name = document.createElement('div')
   name.classList = 'w-100 file-field'
-  name.innerHTML = item.filename
+  name.textContent = item.filename
   nameCol.appendChild(name)
 
   const orderButtonsCol = document.createElement('div')
@@ -450,7 +433,7 @@ function createItemHTML (item, num) {
   orderButtonsCol.appendChild(deleteButton)
 
   const previewCol = document.createElement('div')
-  previewCol.classList = 'col-12 col-md-6'
+  previewCol.classList = 'col-12 col-lg-6'
   cardBody.appendChild(previewCol)
 
   const image = document.createElement('img')
@@ -554,7 +537,7 @@ function createItemHTML (item, num) {
   cacheGroup.appendChild(cacheLabel)
 
   const modifyPane = document.createElement('div')
-  modifyPane.classList = 'col-12 col-md-6'
+  modifyPane.classList = 'col-12 col-lg-6'
   cardBody.appendChild(modifyPane)
 
   const modifyRow = document.createElement('div')
@@ -686,7 +669,7 @@ function createItemHTML (item, num) {
   const materialInput = document.createElement('button')
   materialInput.classList = 'btn btn-outline-primary w-100'
   if (('material' in item) && (item.material !== '') && (item.material != null)) {
-    materialInput.innerHTML = item.material
+    materialInput.textContent = item.material
   } else {
     materialInput.innerHTML = 'Select material'
   }
@@ -700,7 +683,7 @@ function createItemHTML (item, num) {
       const file = files[0]
       exSetup.updateWorkingDefinition(['content', item.uuid, 'material'], file)
       exSetup.previewDefinition(true)
-      materialInput.innerHTML = file
+      materialInput.textContent = file
     })
   })
 
@@ -820,7 +803,7 @@ function showConfigureSubtitlesModal (itemUUID) {
 
   // Add any existing subtitles
   if (exSetup.config.workingDefinition?.content?.[itemUUID]?.subtitles?.filename) {
-    selectButton.innerHTML = exSetup.config.workingDefinition.content[itemUUID].subtitles.filename
+    selectButton.textContent = exSetup.config.workingDefinition.content[itemUUID].subtitles.filename
   } else {
     selectButton.innerHTML = 'Select subtitles file'
   }
@@ -946,7 +929,7 @@ function createTreeSubEntries (parent, dict, path = []) {
       // A nested dict
       const name = document.createElement('span')
       name.classList = 'caret'
-      name.innerHTML = key
+      name.textContent = key
       li.appendChild(name)
       const ul = document.createElement('ul')
       ul.classList = 'nested'
@@ -958,7 +941,9 @@ function createTreeSubEntries (parent, dict, path = []) {
       createTreeSubEntries(ul, dict[key], [...path, key])
     } else {
       const span = document.createElement('span')
-      span.innerHTML = `<u>${key}</u>: ${dict[key]}`
+      const keyName = document.createElement('u')
+      keyName.textContent = key
+      span.append(keyName, ': ' + String(dict[key]))
       span.style.cursor = 'pointer'
       span.addEventListener('click', () => {
         selectAnnotationJSONPath([...path, key])
@@ -1024,7 +1009,7 @@ function addAnnotationFromModal () {
     annotation.path = path
     annotation.file = file
     annotation.type = type
-    document.getElementById('Annotation' + annotation.uuid + 'Title').innerHTML = '<b>Annotation: </b>' + path.slice(-1)
+    document.getElementById('Annotation' + annotation.uuid + 'Title').replaceChildren(boldLabel('Annotation: '), String(path.slice(-1)))
   }
 
   const annotations = workingDefinition?.content?.[itemUUID]?.annotations ?? {}
@@ -1034,6 +1019,14 @@ function addAnnotationFromModal () {
   exSetup.previewDefinition(true)
   document.getElementById('annotateFromJSONModalTreeView').innerText = ''
   exUtilities.hideModal('#annotateFromJSONModal')
+}
+
+function boldLabel (text) {
+  // Return a bold element with the given text, for labeling an annotation
+
+  const label = document.createElement('b')
+  label.textContent = text
+  return label
 }
 
 async function createAnnoationHTML (itemUUID, details) {
@@ -1050,11 +1043,10 @@ async function createAnnoationHTML (itemUUID, details) {
   const title = document.createElement('div')
   title.classList = 'col-10 offset-1 text-center'
   title.setAttribute('id', 'Annotation' + details.uuid + 'Title')
-  let titleText
   if (details.type === 'text') {
-    titleText = '<b>Text Annotation: </b>' + exMarkdown.formatText(details.text, { removeParagraph: true, string: true })
-  } else titleText = '<b>JSON Annotation: </b>' + details.path.slice(-1)
-  title.innerHTML = titleText
+    title.replaceChildren(boldLabel('Text Annotation: '))
+    title.insertAdjacentHTML('beforeend', exMarkdown.formatText(details.text, { removeParagraph: true, string: true }))
+  } else title.replaceChildren(boldLabel('JSON Annotation: '), String(details.path.slice(-1)))
   row.appendChild(title)
 
   const actionCol = document.createElement('div')
@@ -1119,7 +1111,7 @@ async function createAnnoationHTML (itemUUID, details) {
     const textInput = document.createElement('div')
     textCol.appendChild(textInput)
 
-    const textEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: details?.text ?? '',
       editorDiv: textInput,
       commandDiv: textCommandBar,
@@ -1127,7 +1119,8 @@ async function createAnnoationHTML (itemUUID, details) {
       callback: (content) => {
         exSetup.updateWorkingDefinition(['content', itemUUID, 'annotations', details.uuid, 'text'], content)
         exSetup.previewDefinition(true)
-        title.innerHTML = '<b>Text Annotation: </b>' + exMarkdown.formatText(content, { removeParagraph: true, string: true })
+        title.replaceChildren(boldLabel('Text Annotation: '))
+        title.insertAdjacentHTML('beforeend', exMarkdown.formatText(content, { removeParagraph: true, string: true }))
       }
     })
   }
@@ -1160,7 +1153,7 @@ async function createAnnoationHTML (itemUUID, details) {
   alignDiv.appendChild(alignSelect)
 
   const xPosCol = document.createElement('div')
-  xPosCol.classList = 'col-12 col-md-6 col-lg-4 d-flex align-items-end'
+  xPosCol.classList = 'col-12 col-lg-4 d-flex align-items-end'
   row.appendChild(xPosCol)
 
   const xPosInput = document.createElement('div')
@@ -1175,7 +1168,7 @@ async function createAnnoationHTML (itemUUID, details) {
   xPosCol.appendChild(xPosInput)
 
   const yPosCol = document.createElement('div')
-  yPosCol.classList = 'col-12 col-md-6 col-lg-4 d-flex align-items-end'
+  yPosCol.classList = 'col-12 col-lg-4 d-flex align-items-end'
   row.appendChild(yPosCol)
 
   const yPosInput = document.createElement('div')
@@ -1217,7 +1210,7 @@ async function createAnnoationHTML (itemUUID, details) {
   fontSizeDiv.appendChild(fontSizeInput)
 
   const fontColorCol = document.createElement('div')
-  fontColorCol.classList = 'col-12 col-md-6 col-lg-3 d-flex align-items-end'
+  fontColorCol.classList = 'col-12 col-md-6 col-lg-3 d-flex align-items-start'
   row.appendChild(fontColorCol)
 
   const fontColorDiv = document.createElement('div')
@@ -1240,10 +1233,9 @@ async function createAnnoationHTML (itemUUID, details) {
     exSetup.previewDefinition(true)
   })
   fontColorDiv.appendChild(fontColorInput)
-  // setTimeout(exSetup.setUpColorPickers, 2000)
 
   const fontFaceCol = document.createElement('div')
-  fontFaceCol.classList = 'col-12 col-md-6'
+  fontFaceCol.classList = 'col-12 col-lg-6 advanced-font-picker'
   row.appendChild(fontFaceCol)
 
   document.getElementById('annotationRow_' + itemUUID).appendChild(col)
@@ -1257,8 +1249,10 @@ async function createAnnoationHTML (itemUUID, details) {
     parent: fontFaceCol,
     name: 'Font',
     path: `content>${itemUUID}>annotations>${details.uuid}>font`,
-    default: 'OpenSans-Regular.ttf'
+    font: 'Noto/NotoSans-VariableFont_wdth,wght.ttf',
+    axes: '{ wght: 600, wdth: 100 }'
   })
+
   const font = details.font
   await exSetup.refreshAdvancedFontPickers()
   if (font) {
@@ -1352,7 +1346,7 @@ function setItemContent (uuid, itemEl, file, type = 'file') {
   itemEl.setAttribute('data-filename', file)
   itemEl.setAttribute('data-type', type)
 
-  fileField.innerHTML = file
+  fileField.textContent = file
   if (mimetype === 'audio') {
     image.src = exFileSelect.getDefaultAudioIcon()
     image.style.display = 'block'
@@ -1370,7 +1364,7 @@ function setItemContent (uuid, itemEl, file, type = 'file') {
     exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})
   } else if (mimetype === 'image') {
     if (type === 'file') {
-      image.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail'
+      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
     } else if (type === 'url') {
       image.src = file
     }
@@ -1405,7 +1399,7 @@ function setItemContent (uuid, itemEl, file, type = 'file') {
     } else itemEl.querySelector('.material-col').style.display = 'none'
   } else if (mimetype === 'video') {
     if (type === 'file') {
-      video.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail'
+      video.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
     } else if (type === 'url') {
       video.src = file
     }
@@ -1491,16 +1485,7 @@ tooltipTriggerList.map(function (tooltipTriggerEl) {
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 document.getElementById('wizardAddContentBUtton').addEventListener('click', () => {
   exFileSelect.createFileSelectionModal({
     filetypes: ['audio', 'image', 'video', 'glb', 'mtl', 'obj']
@@ -1573,7 +1558,7 @@ document.getElementById('watermarkSelect').addEventListener('click', (event) => 
   exFileSelect.createFileSelectionModal({ filetypes: ['image'], multiple: false })
     .then((files) => {
       if (files.length === 1) {
-        event.target.innerHTML = files[0]
+        event.target.textContent = files[0]
         event.target.setAttribute('data-filename', files[0])
         onWatermarkFileChange()
       }
@@ -1616,27 +1601,11 @@ document.getElementById('progressIndicatorSizeSelect').addEventListener('change'
   exSetup.previewDefinition(true)
 })
 
-document.querySelectorAll('.coloris').forEach((element) => {
-  element.addEventListener('change', function () {
-    const value = this.value.trim()
-    const property = this.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'color', property], value)
-    exSetup.previewDefinition(true)
-  })
-})
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectColorInputs()
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 clearDefinitionInput()
 
@@ -1661,7 +1630,7 @@ exSetup.configure({
         subtitleColor: '#f5f5f0'
       },
       font: {
-        subtitle: '/_fonts/OpenSans-Regular.ttf'
+        subtitle: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 500, wdth: 100 } }
       }
     },
     watermark: {}

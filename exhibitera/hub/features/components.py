@@ -7,6 +7,9 @@ import time
 import uuid
 from typing import Any, Union
 import os
+import re
+import subprocess
+import sys
 
 # Non-standard imports
 import icmplib
@@ -16,6 +19,7 @@ import wakeonlan
 # Exhibitera imports
 import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
+from exhibitera.common.protocol_router import client_prefix, protocol_version
 import exhibitera.hub.config as hub_config
 import exhibitera.hub.features.maintenance as ex_maintenance
 import exhibitera.hub.tools as c_tools
@@ -107,6 +111,7 @@ class BaseComponent:
         self.WOL_port: int = 9
 
         self.latency: Union[None, float] = None  # Latency between Hub and the device in ms
+        self.reachable: bool = False  # Whether the device answered the latest latency check
         self.latency_timer: Union[threading.Timer, None] = None
 
         if last_contact_datetime == "" or last_contact_datetime == "None":
@@ -181,7 +186,11 @@ class BaseComponent:
 
         def latency_loop():
             while True:
-                self._poll_latency_once()
+                try:
+                    self._poll_latency_once()
+                except Exception as e:
+                    # Keep polling; a single failed check shouldn't stop latency monitoring
+                    logging.error(f"{self.id}: latency check failed: {repr(e)}")
                 time.sleep(10)
 
         self._latency_thread = threading.Thread(target=latency_loop)
@@ -199,7 +208,7 @@ class BaseComponent:
         if self.ip_address is None:
             return
 
-        _, self.latency = ip_address_alive(self.ip_address)
+        self.reachable, self.latency = ip_address_alive(self.ip_address)
 
     def get_maintenance_report(self) -> dict[str, Any]:
         """Return a summary of this component's maintenance status."""
@@ -214,6 +223,16 @@ class BaseComponent:
                 "not_working_pct": summary["not_working"],
                 "on_floor_pct": summary["on_floor"],
                 "off_floor_pct": summary["off_floor"]}
+
+    def get_active_groups(self) -> list[str]:
+        """Return this component's groups, excluding any that were archived or deleted."""
+
+        builtin_groups: tuple[str, ...] = ("Default",)
+
+        valid = {group["uuid"] for group in (hub_config.group_list or [])}
+        visible = [group for group in self.groups if group in builtin_groups or group in valid]
+
+        return visible if visible else ["Default"]
 
     def get_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of this component.
@@ -306,10 +325,8 @@ class ExhibitComponent(BaseComponent):
 
         status = self.status_manager.status
 
-        if status == "OFFLINE" and self.category == "dynamic":
-            is_alive, _ = ip_address_alive(self.ip_address)
-            if is_alive:
-                return "SYSTEM ON"
+        if status == "OFFLINE" and self.category == "dynamic" and self.reachable:
+            return "SYSTEM ON"
 
         return status
 
@@ -320,30 +337,21 @@ class ExhibitComponent(BaseComponent):
             return
         self.config["current_exhibit"] = hub_config.current_exhibit
 
-        update_made = False
-        # First check the exhibition modifications to see if we've changed this component
         component_config = next(
-            (x for x in hub_config.exhibit_modifications["components"] if x["uuid"] == self.uuid),
+            (x for x in hub_config.exhibit_modifications["components"]
+             if x.get("uuid") == self.uuid and x.get("definition") is not None),
             None
         )
+        if component_config is None:
+            component_config = next(
+                (x for x in hub_config.exhibit_configuration.get("components", []) if x.get("uuid") == self.uuid),
+                None
+            )
+
         if component_config is not None and component_config.get("definition") is not None:
             if self.config["definition"] != component_config["definition"]:
                 self.config["definition"] = component_config["definition"]
-                update_made = True
-
-        if not update_made:
-            # If there are no modifications, find the component in the regular exhibition config
-            component_config = next(
-                (x for x in hub_config.exhibit_configuration["components"] if x["uuid"] == self.uuid),
-                None
-            )
-            if component_config is not None and component_config.get("definition") is not None:
-                if self.config["definition"] != component_config["definition"]:
-                    self.config["definition"] = component_config["definition"]
-                    update_made = True
-
-        if update_made:
-            hub_config.last_update_time = time.time()
+                hub_config.last_update_time = time.time()
 
     def queue_command(self, command: str):
         """Queue a command to be sent to the component on the next ping"""
@@ -365,12 +373,13 @@ class ExhibitComponent(BaseComponent):
                 print(f"{self.id}: command sent to helper: {command}")
             logging.info(f"{self.id}: command sent to helper: {command}")
 
-            if self.config["app_id"] == 'external':
+            if self.config["app_id"] == 'third_party':
                 # Core API
                 endpoint = '/core/' + command
             else:
-                # Exhibitera API
-                endpoint = '/v' + str(self.config["api_level"]) + '/system/' + command
+                # Exhibitera protocol, at the version this computer speaks
+                version = protocol_version(self.config["api_level"])
+                endpoint = client_prefix(version) + '/system/' + command
 
             requests.get(self.helper_address + endpoint)
         else:
@@ -386,16 +395,14 @@ class ExhibitComponent(BaseComponent):
 
         if self.mac_address is not None:
             print(f"Sending wake on LAN packet to {self.id}")
-            with hub_config.logLock:
-                logging.info(f"Sending wake on LAN packet to {self.id}")
+            logging.info(f"Sending wake on LAN packet to {self.id}")
             try:
                 wakeonlan.send_magic_packet(self.mac_address,
                                             ip_address=self.WOL_broadcast_address,
                                             port=self.WOL_port)
             except ValueError as e:
                 print(f"Wake on LAN error for component {self.id}: {str(e)}")
-                with hub_config.logLock:
-                    logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
+                logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
 
     def get_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of this component.
@@ -455,20 +462,17 @@ class WakeOnLANDevice(BaseComponent):
         """Function to send a magic packet waking the device"""
 
         print(f"Sending wake on LAN packet to {self.id}")
-        with hub_config.logLock:
-            logging.info(f"Sending wake on LAN packet to {self.id}")
+        logging.info(f"Sending wake on LAN packet to {self.id}")
         try:
             wakeonlan.send_magic_packet(self.mac_address,
                                         ip_address=self.WOL_broadcast_address,
                                         port=self.WOL_port)
         except ValueError as e:
             print(f"Wake on LAN error for component {self.id}: {str(e)}")
-            with hub_config.logLock:
-                logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
+            logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
         except OSError as e:
             print(f"Wake on LAN error for component {self.id}: {str(e)}")
-            with hub_config.logLock:
-                logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
+            logging.error(f"Wake on LAN error for component {self.id}: {str(e)}")
 
     def update(self):
 
@@ -787,7 +791,6 @@ def get_wake_on_lan_component(component_uuid: str) -> WakeOnLANDevice | None:
     return next((x for x in hub_config.wakeOnLANList if x.uuid == component_uuid), None)
 
 
-
 def poll_wake_on_lan_devices():
     """Ask every Wake on LAN device to report its status at an interval.
     """
@@ -841,22 +844,35 @@ def update_exhibit_component_status(data: dict[str, Any], ip: str):
         component.config["api_level"] = data["api_level"]
 
 
+# Set once Linux refuses to let Hub ping by itself, so later checks go straight to the ping command
+_use_system_ping = False
+
+
 def ip_address_alive(ip_address: str) -> tuple[bool, float | None]:
-    """Send a ping to the given IP address to see if it is alive"""
+    """Send a ping to the given IP address to see if it is alive.
+
+    Return whether it replied and the round trip time in milliseconds.
+    """
+
+    global _use_system_ping
 
     if ip_address is None or ip_address == "":
         return False, None
+
+    if _use_system_ping:
+        return _system_ping(ip_address)
 
     try:
         ping = icmplib.ping(ip_address, privileged=False, count=1)
         return ping.is_alive, ping.avg_rtt
     except icmplib.exceptions.SocketPermissionError:
-        if "wake_on_lan_privilege" not in hub_config.notifications:
-            print(
-                "Warning: to check the status of Wake on LAN devices, you must run Hub with administrator privileges.")
-            with hub_config.logLock:
-                logging.info(f"Need administrator privilege to check Wake on LAN status")
-            hub_config.notifications["wake_on_lan_privilege"] = True
+        if sys.platform.startswith("linux"):
+            # Linux only lets programs ping without root if its net.ipv4.ping_group_range setting includes their
+            # user, and a container or service restriction can prevent it too. Its own ping command is always
+            # allowed, so use that instead.
+            _use_system_ping = True
+            return _system_ping(ip_address)
+        _warn_cannot_ping()
     except icmplib.exceptions.NameLookupError:
         pass
     except Exception as e:
@@ -864,9 +880,36 @@ def ip_address_alive(ip_address: str) -> tuple[bool, float | None]:
 
     return False, None
 
-# Set up log file
-log_path = ex_files.get_path(["hub.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.WARNING)
+
+def _system_ping(ip_address: str) -> tuple[bool, float | None]:
+    """Ping the given address once with Linux's ping command, which is allowed to ping when Hub isn't."""
+
+    try:
+        result = subprocess.run(["ping", "-c", "1", "-W", "1", "--", ip_address],
+                                capture_output=True, text=True, timeout=3)
+    except FileNotFoundError:
+        _warn_cannot_ping()
+        return False, None
+    except subprocess.TimeoutExpired:
+        return False, None
+
+    if result.returncode == 0:
+        match = re.search(r"time[=<]([\d.]+) ?ms", result.stdout)
+        return True, float(match.group(1)) if match else None
+    if "not permitted" in result.stderr.lower() or "permission denied" in result.stderr.lower():
+        _warn_cannot_ping()
+    return False, None
+
+
+def _warn_cannot_ping():
+    """Warn, once, that Hub can't check whether Wake on LAN devices are on."""
+
+    if "wake_on_lan_privilege" in hub_config.notifications:
+        return
+    if sys.platform.startswith("linux"):
+        print("Warning: to check the status of Wake on LAN devices, Hub must be able to ping them. Install the "
+              "ping command, or allow pings with: sudo sysctl -w net.ipv4.ping_group_range=\"0 2147483647\"")
+    else:
+        print("Warning: to check the status of Wake on LAN devices, you must run Hub with administrator privileges.")
+    logging.info("Hub can't ping, so it can't check Wake on LAN status")
+    hub_config.notifications["wake_on_lan_privilege"] = True

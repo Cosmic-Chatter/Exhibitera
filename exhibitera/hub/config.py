@@ -6,6 +6,7 @@ import threading
 from typing import Any
 
 
+
 debug: bool = False  # True means print various debug info
 gallery_name: str = "Exhibitera"
 port: int = 8000
@@ -17,14 +18,16 @@ software_update_timer: threading.Timer | None = None  # Timer reference to check
 
 # Threading resources
 polling_thread_dict: dict[str, threading.Timer] = {}
-logLock: threading.Lock = threading.Lock()
 galleryConfigurationLock: threading.Lock = threading.Lock()
+groupLock: threading.Lock = threading.Lock()
 trackerTemplateWriteLock: threading.Lock = threading.Lock()
 scheduleLock: threading.Lock = threading.Lock()
 issueLock: threading.Lock = threading.Lock()
+programLock: threading.Lock = threading.Lock()
 exhibitionsLock: threading.Lock = threading.Lock()
 maintenanceLock: threading.Lock = threading.Lock()
 issueMediaLock: threading.Lock = threading.Lock()
+loginHandoffLock: threading.Lock = threading.Lock()
 
 # Lists
 componentList: list = []
@@ -43,6 +46,10 @@ notifications: dict = {}
 issue_list_last_update_date: str = datetime.datetime.now().isoformat()
 issue_list: list = []
 
+# Programs stuff
+program_list_last_update_date: str = datetime.datetime.now().isoformat()
+program_list: list = []
+
 # Schedule stuff
 schedule_timers: list[threading.Timer] = []
 json_schedule_list: list[dict] = []
@@ -59,3 +66,4 @@ exhibit_list: list[str] = []
 encryption_key: bytes | None = None
 user_list: list = []
 user_display_name_cache: dict[str, str] = {}
+login_handoffs: dict[str, tuple[str, float]] = {}  # One-time login codes: code -> (user uuid, expiration time)

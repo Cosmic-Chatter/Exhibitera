@@ -1,6 +1,5 @@
-/* global bootstrap, Coloris */
+/* global bootstrap */
 
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -34,17 +33,9 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Languages')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Languages')
   } else if (currentPage === 'Languages') {
-    if (document.getElementById('wizardLanguages').children.length > 0) {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'none'
-
+    if (exSetup.wizardCheckLanguages()) {
       // Populate with a header input for each language
       const headerDiv = document.getElementById('wizardHeaderInputDiv')
       headerDiv.innerHTML = ''
@@ -54,7 +45,7 @@ async function wizardForward (currentPage) {
         const label = document.createElement('label')
         label.classList = 'form-label mt-2'
         label.setAttribute('for', 'wizardHeaderInput_' + lang)
-        label.innerHTML = exLang.getLanguageDisplayName(lang, true)
+        label.textContent = exLang.getLanguageDisplayName(lang, true)
         headerDiv.appendChild(label)
 
         const headerCommandBar = document.createElement('div')
@@ -64,7 +55,7 @@ async function wizardForward (currentPage) {
         headerInput.setAttribute('id', 'wizardHeaderInput_' + lang)
         headerDiv.appendChild(headerInput)
 
-        const headerEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+        exMarkdown.createMarkdownEditor({
           content: '',
           editorDiv: headerInput,
           commandDiv: headerCommandBar,
@@ -75,8 +66,6 @@ async function wizardForward (currentPage) {
         })
       }
       exSetup.wizardGoTo('Header')
-    } else {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'block'
     }
   } else if (currentPage === 'Header') {
     exSetup.wizardGoTo('Option')
@@ -115,7 +104,7 @@ async function wizardForward (currentPage) {
       for (const item of missingContent) {
         const col = document.createElement('div')
         col.classList = 'col-12 col-md-4'
-        col.innerHTML = item
+        col.textContent = item
         missingRow.appendChild(col)
       }
     }
@@ -220,15 +209,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('timeline_explorer')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 function generateSpreadsheetTemplate (wizard = true) {
@@ -334,10 +315,10 @@ function editDefinition (uuid = '') {
   attractorSelect.dataset.filename = def.attractor
   document.getElementById('inactivityTimeoutField').value = def?.inactivity_timeout ?? 30
 
+  document.getElementById('enableHardwareControlCheckbox').checked = def?.hardware_control_enabled ?? false
+
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background, { mode: 'color', color: '#719abf' })
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   const langSelect = document.getElementById('language-picker')
   exLang.createLanguagePicker(langSelect, {
@@ -364,18 +345,8 @@ function rebuildItemList () {
 
   for (const uuid of def.content_order) {
     const itemDef = def.content[uuid]
-    const itemLangDef = def.languages[defaultLang].content[uuid]
-
-    let itemName
-    if ((itemLangDef?.title ?? '') !== '' || (itemLangDef?.time ?? '') !== '') {
-      itemName = exMarkdown.formatText(itemLangDef.title, { string: true, removeParagraph: true })
-      let time = exMarkdown.formatText(itemLangDef.time ?? '', { string: true, removeParagraph: true })
-      if (time !== '') time += '<br>'
-      const title = exMarkdown.formatText(itemLangDef.title, { string: true, removeParagraph: true })
-      itemName = time + title
-    } else if ((itemDef?.filename ?? '') !== '') {
-      itemName = itemDef.filename
-    } else itemName = 'New Item'
+    // A definition can have items but no languages, if its last language was deleted
+    const itemLangDef = def.languages?.[defaultLang]?.content?.[uuid]
 
     const col = document.createElement('div')
     col.classList = 'col'
@@ -386,10 +357,22 @@ function rebuildItemList () {
     button.addEventListener('click', () => {
       editItem(uuid)
     })
-    button.innerHTML = itemName
+    if ((itemLangDef?.title ?? '') !== '' || (itemLangDef?.time ?? '') !== '') {
+      showItemTimeAndTitle(button, itemLangDef)
+    } else if ((itemDef?.filename ?? '') !== '') {
+      button.textContent = itemDef.filename
+    } else button.textContent = 'New Item'
     col.appendChild(button)
     itemsList.appendChild(col)
   }
+}
+
+function showItemTimeAndTitle (button, langDef) {
+  // Label an item's button with its time and title, which are Markdown
+
+  button.innerHTML = exMarkdown.formatText(langDef.time ?? '', { string: true, removeParagraph: true })
+  if (button.innerHTML !== '') button.append(document.createElement('br'))
+  button.insertAdjacentHTML('beforeend', exMarkdown.formatText(langDef.title ?? '', { string: true, removeParagraph: true }))
 }
 
 function addItem (details = {}, after = '') {
@@ -539,14 +522,14 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = exConfig.api + '/files/' + itemDef.filename + '/thumbnail'
+    preview.src = exCommon.config.api + '/files/' + itemDef.filename + '/thumbnail'
   }
 
   // Optional thumbnail
   // if (itemDef.custom_thumbnail && itemDef.custom_thumbnail !== '') {
   //   // Show preview
   //   thumbImageTPreview.style.display = 'block'
-  //   thumbImageTPreview.src = exConfig.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
+  //   thumbImageTPreview.src = exCommon.config.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
   // }
 
   // Build nav to edit title, time, level, description in each language
@@ -565,7 +548,7 @@ function editItem (itemUUID) {
     tabButton.setAttribute('data-bs-target', '#editItemContent_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -587,7 +570,7 @@ function editItem (itemUUID) {
 
       const label = document.createElement('label')
       label.classList = 'form-label'
-      label.innerHTML = field.charAt(0).toUpperCase() + field.slice(1)
+      label.textContent = field.charAt(0).toUpperCase() + field.slice(1)
       col.appendChild(label)
 
       const commandBar = document.createElement('div')
@@ -596,7 +579,7 @@ function editItem (itemUUID) {
       const input = document.createElement('div')
       col.appendChild(input)
 
-      const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+      exMarkdown.createMarkdownEditor({
         content: exSetup.config.workingDefinition.languages?.[code]?.content?.[itemUUID]?.[field] ?? '',
         editorDiv: input,
         commandDiv: commandBar,
@@ -606,10 +589,7 @@ function editItem (itemUUID) {
           if (code === def.language_order[0]) {
             // Update the button when editing the default language
             if (field === 'title' || field === 'time') {
-              let time = exMarkdown.formatText(exSetup.config.workingDefinition.languages[code].content[itemUUID].time ?? '', { string: true, removeParagraph: true })
-              if (time !== '') time += '<br>'
-              const title = exMarkdown.formatText(exSetup.config.workingDefinition.languages[code].content[itemUUID].title, { string: true, removeParagraph: true })
-              document.getElementById('itemButton_' + itemUUID).innerHTML = time + title
+              showItemTimeAndTitle(document.getElementById('itemButton_' + itemUUID), exSetup.config.workingDefinition.languages[code].content[itemUUID])
             }
           }
           exSetup.previewDefinition(true)
@@ -630,7 +610,7 @@ function editItem (itemUUID) {
     col.appendChild(label)
 
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
-    const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    tooltipTriggerList.forEach((el) => bootstrap.Tooltip.getOrCreateInstance(el))
 
     const importance = document.createElement('select')
     importance.classList = 'form-select'
@@ -718,7 +698,7 @@ function rebuildLanguageElements (langOrder) {
     tabButton.setAttribute('data-bs-target', '#headerContent_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     headerPaneNav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -748,7 +728,7 @@ function rebuildLanguageElements (langOrder) {
     const headerInput = document.createElement('div')
     headerCol.appendChild(headerInput)
 
-    const titleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.header_text ?? '',
       editorDiv: headerInput,
       commandDiv: headerCommandBar,
@@ -808,7 +788,9 @@ async function checkContentExists () {
     missingContentListDiv.style.display = 'block'
 
     for (const file of missingContent) {
-      missingContentList.innerHTML += `<li>${file}</li>`
+      const li = document.createElement('li')
+      li.textContent = file
+      missingContentList.appendChild(li)
     }
   }
 }
@@ -879,7 +861,9 @@ async function onBulkImportFileUpload (ev) {
     bulkUploadMissingContentDiv.style.display = 'block'
     bulkUploadMissingContent.innerText = ''
     for (const file of missingFiles) {
-      bulkUploadMissingContent.innerHTML += `<li>${file}</li>`
+      const li = document.createElement('li')
+      li.textContent = file
+      bulkUploadMissingContent.appendChild(li)
     }
   }
 }
@@ -942,16 +926,7 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-Array.from(document.querySelectorAll('.wizard-forward')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-})
-Array.from(document.querySelectorAll('.wizard-back')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-})
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardDownloadTemplateButton').addEventListener('click', () => {
   generateSpreadsheetTemplate()
@@ -1014,6 +989,10 @@ document.getElementById('inactivityTimeoutField').addEventListener('change', (ev
   exSetup.updateWorkingDefinition(['inactivity_timeout'], event.target.value)
   exSetup.previewDefinition(true)
 })
+document.getElementById('enableHardwareControlCheckbox').addEventListener('click', (event) => {
+  exSetup.updateWorkingDefinition(['hardware_control_enabled'], event.target.checked)
+  exSetup.previewDefinition(true)
+})
 
 // Content buttons
 
@@ -1029,7 +1008,7 @@ document.getElementById('clearItemsConfirmButton').addEventListener('click', () 
   exSetup.previewDefinition(true)
   exUtilities.hideModal('#clearItemsModal')
 })
-document.getElementById('addItemButton').addEventListener('click', addItem)
+document.getElementById('addItemButton').addEventListener('click', () => addItem())
 document.getElementById('addItemAfterCurrentButton').addEventListener('click', () => {
   const currentItem = document.getElementById('editPane').dataset.uuid
   addItem({}, currentItem)
@@ -1071,7 +1050,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = exConfig.api + '/files/' + files[0] + '/thumbnail'
+        preview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
 
         exSetup.previewDefinition(true)
       })
@@ -1145,30 +1124,12 @@ document.getElementById('bulkImportButton').addEventListener('click', () => {
 })
 
 // Style fields
-const colorInputs = document.querySelectorAll('.coloris')
+exSetup.connectColorInputs()
 
-for (const input of colorInputs) {
-  input.addEventListener('change', function () {
-    const value = this.value.trim()
-    const property = this.dataset.property
-    exSetup.updateWorkingDefinition(['style', 'color', property], value)
-    exSetup.previewDefinition(true)
-  })
-}
-
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 // Set helper address for use with exCommon.makeHelperRequest
 exCommon.config.helperAddress = window.location.origin
@@ -1205,10 +1166,10 @@ exSetup.configure({
         textColor: '#e6e6e2'
       },
       font: {
-        Body: '/_fonts/OpenSans-Regular.ttf',
-        Header: '/_fonts/OpenSans-Bold.ttf',
-        Time: '/_fonts/OpenSans-Regular.ttf',
-        Title: '/_fonts/OpenSans-Bold.ttf'
+        Body: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        Header: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        Time: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        Title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } }
       },
       text_size: {}
     }

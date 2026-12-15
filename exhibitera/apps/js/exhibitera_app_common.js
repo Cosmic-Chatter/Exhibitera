@@ -4,6 +4,7 @@ import exConfig from '../../common/config.js'
 import * as exUtilities from '../../common/utilities.js'
 
 export const config = {
+  api: '/internal', // The API that Apps' own pages use to talk to this Apps server
   permissions: {
     audio: true,
     refresh: true,
@@ -16,13 +17,14 @@ export const config = {
   exhibiteraAppID: 'none',
   currentDefinition: '',
   currentExhibit: 'Default',
-  currentInteraction: false,
+  currentInteraction: false, // Whether a visitor is using the app, which Hub shows as active
+  interactionWindow: 30000, // How long the app counts as active after the last interaction, in ms
   definitionUUID: '',
   definition: {}, // Holds the current definition
   definitionLoader: null, // A function used by loadDefinition() to set up the specific app.
   fontCache: {},
   group: 'Default',
-  helperAddress: 'http://localhost:8000',
+  helperAddress: window.location.origin, // This Apps server
   id: 'TEMP ' + String(new Date().getTime()),
   notifications: {},
   remoteDisplay: false, // false == we are using the webview app, true == browser
@@ -31,6 +33,22 @@ export const config = {
   standalone: false, // false == we are using Hub
   updateParser: null, // Function used by readUpdate() to parse app-specific updates
   uuid: ''
+}
+
+// Ex6.1: map old Open Sans fonts into a related Noto Sans style
+const legacyFontMap = {
+  '/_fonts/OpenSans-Light.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 300, wdth: 100 } },
+  '/_fonts/OpenSans-LightItalic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 300, wdth: 100 } },
+  '/_fonts/OpenSans-Regular.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+  '/_fonts/OpenSans-Italic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+  '/_fonts/OpenSans-Medium.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 500, wdth: 100 } },
+  '/_fonts/OpenSans-MediumItalic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 500, wdth: 100 } },
+  '/_fonts/OpenSans-SemiBold.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 600, wdth: 100 } },
+  '/_fonts/OpenSans-SemiBoldItalic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 600, wdth: 100 } },
+  '/_fonts/OpenSans-Bold.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+  '/_fonts/OpenSans-BoldItalic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+  '/_fonts/OpenSans-ExtraBold.ttf': { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 800, wdth: 100 } },
+  '/_fonts/OpenSans-ExtraBoldItalic.ttf': { path: '/_fonts/Noto/NotoSans-Italic-VariableFont_wdth,wght.ttf', axes: { wght: 800, wdth: 100 } }
 }
 
 // Load the current software version
@@ -59,7 +77,9 @@ makeHelperRequest({
 })
   .then((result) => {
     config.platformDetails.outdated = result?.outdated ?? false
-    config.platformDetails.exhibitera_version = result?.exhibitera_version ?? {}
+    // Older versions of Apps could report an empty version, so fall back on the version this page loaded
+    const reported = result?.exhibitera_version
+    config.platformDetails.exhibitera_version = Number.isInteger(reported?.major) ? reported : (config.software_version ?? {})
   })
 
 // Fix bootstrap modal accessibility issue
@@ -93,8 +113,8 @@ export function configureApp (opt = {}) {
         })
     }
   } else {
-  // We are displaying this for real
-    askForDefaults()
+  // We are displaying this for real. The definition is loaded below, so don't let askForDefaults() load it too.
+    askForDefaults(false)
       .then(() => {
         // If we've already got a definition, load it
         if (config.definitionUUID && config.definitionUUID !== '') {
@@ -106,14 +126,7 @@ export function configureApp (opt = {}) {
         }
 
         // Listen for fullscreen key, if not using a remote display
-        if (config.remoteDisplay === false) {
-          window.addEventListener('keydown', function (e) {
-            if (e.key === 'F11') {
-              e.preventDefault()
-              window.pywebview.api.toggle_fullscreen()
-            }
-          })
-        }
+        listenForFullscreenKey(window)
 
         if (config.standalone === false) {
           // Using Hub
@@ -163,7 +176,69 @@ export function makeHelperRequest (opt) {
   // Shortcut for making an Apps request and returning a Promise
 
   opt.url = config.helperAddress
+  if (opt.api == null) opt.api = config.api
   return exUtilities.makeRequest(opt)
+}
+
+export function sendKioskData (app, definition, data, options = {}) {
+  // Record data from Voting or Survey Kiosk. Hub stores it by the definition's data ID, so renaming
+  // the definition doesn't split its data. Definitions made before data IDs existed send only their name.
+  // Standalone, this Apps server stores it by name.
+  // options.location is the UUID of the Hub group the kiosk is at, if it's set to one. Hub tags the
+  // record with the program running there, or that ended up to options.minutesAfterProgram minutes before.
+
+  if (config.standalone === true) {
+    return makeHelperRequest({
+      method: 'POST',
+      endpoint: '/data/' + definition.name + '/append',
+      params: { data }
+    })
+  }
+  const params = { data_id: definition.data_id ?? null, name: definition.name, app, data }
+  if (options?.location) {
+    params.location = options.location
+    if (options?.minutesAfterProgram != null) params.minutes_after_program = Number(options.minutesAfterProgram)
+  }
+  return makeServerRequest({
+    method: 'POST',
+    endpoint: '/datasets/kiosk/append',
+    params
+  })
+}
+
+export function appendWordCloudText (collection, text) {
+  // Add text to a Word Cloud collection, with Hub or, standalone, this Apps server
+
+  if (config.standalone === true) {
+    return makeHelperRequest({
+      method: 'POST',
+      endpoint: '/data/Word_Cloud_' + collection + '/rawText',
+      params: { text }
+    })
+  }
+  return makeServerRequest({
+    method: 'POST',
+    endpoint: '/datasets/wordCloud/append',
+    params: { collection, text }
+  })
+}
+
+export async function getWordCloudText (collection) {
+  // Return all the text in a Word Cloud collection, from Hub or, standalone, this Apps server
+
+  let result
+  if (config.standalone === true) {
+    result = await makeHelperRequest({
+      method: 'GET',
+      endpoint: '/data/Word_Cloud_' + collection + '/rawText'
+    })
+  } else {
+    result = await makeServerRequest({
+      method: 'GET',
+      endpoint: '/datasets/wordCloud/text?collection=' + encodeURIComponent(collection)
+    })
+  }
+  return result?.success === true ? (result.text ?? '') : ''
 }
 
 export function parseQueryString () {
@@ -173,18 +248,18 @@ export function parseQueryString () {
   return new URLSearchParams(queryString)
 }
 
-export function createNotification (message, type = 'info', notificaitonUUID = null) {
-  // Create a notificaiton and add it to config.notifications
+export function createNotification (message, type = 'info', notificationUUID = null) {
+  // Create a notification and add it to config.notifications
   // `type` should be one of ['error', 'warning', 'info']
 
-  if (!notificaitonUUID) notificaitonUUID = exUtilities.uuid()
+  if (!notificationUUID) notificationUUID = exUtilities.uuid()
 
-  const notificaiton = {
+  const notification = {
     message,
     type,
-    uuid: notificaitonUUID
+    uuid: notificationUUID
   }
-  config.notifications[notificaitonUUID] = notificaiton
+  config.notifications[notificationUUID] = notification
 }
 
 export function clearNotifications () {
@@ -193,10 +268,50 @@ export function clearNotifications () {
   config.notifications = {}
 }
 
-export function clearNotification (notificaitonUUID) {
+export function clearNotification (notificationUUID) {
   // Clear the given notification
 
-  delete config.notifications[notificaitonUUID]
+  delete config.notifications[notificationUUID]
+}
+
+let interactionTimer = null
+
+export function trackInteractions () {
+  // Count the app as active while visitors use it: until config.interactionWindow after the last touch, click,
+  // key press, scroll, or typing, and while a video they started keeps playing. Call once, from apps that
+  // visitors interact with.
+
+  for (const type of ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel', 'input']) {
+    document.addEventListener(type, markInteraction, { capture: true, passive: true })
+  }
+}
+
+export function markInteraction () {
+  // Count the app as active, from now until config.interactionWindow has passed.
+
+  config.currentInteraction = true
+  clearTimeout(interactionTimer)
+  interactionTimer = setTimeout(checkInteraction, config.interactionWindow)
+}
+
+function checkInteraction () {
+  // The window has passed, so stop counting as active, unless a video the visitor started is still playing.
+  // Attractors and other videos that play by themselves are set to autoplay, so they don't count.
+
+  const videoPlaying = Array.from(document.querySelectorAll('video'))
+    .some((video) => !video.paused && !video.ended && !video.autoplay)
+  if (videoPlaying) {
+    interactionTimer = setTimeout(checkInteraction, config.interactionWindow)
+    return
+  }
+  config.currentInteraction = false
+}
+
+export function endInteraction () {
+  // Stop counting as active now, such as when the attractor shows because the visitor has left.
+
+  clearTimeout(interactionTimer)
+  config.currentInteraction = false
 }
 
 export function sendPing () {
@@ -228,20 +343,15 @@ export function sendPing () {
         params: requestDict
       })
       .then(readServerUpdate)
-      .catch(handlePingError)
+      .catch(() => {
+        // Hub is unreachable, so keep showing the current definition and try again at the next ping
+      })
   }
 
   // First, check the helper for updates, then send the ping
   checkForHelperUpdates()
     .then(pingRequest)
     .catch(pingRequest)
-}
-
-function handlePingError () {
-  // Called when a ping fails, usually because the conntection to Hub was lost.
-
-  // Load the saved definition
-  loadDefinition(config.definitionUUID)
 }
 
 export function wakeDisplay () {
@@ -294,7 +404,7 @@ function readUpdate (update) {
     } else if (cmd === 'wake_display' || cmd === 'power_on') {
       wakeDisplay()
     } else if (cmd === 'refresh_page') {
-      if (config?.permissions?.refresh === true) {
+      if (exUtilities.withPermissionDefaults(config.permissions).refresh === true) {
         location.reload()
       }
     } else if (cmd === 'reloadDefaults') {
@@ -324,7 +434,6 @@ function readServerUpdate (update) {
 
   readUpdate(update)
 
-  const sendUpdate = false
   const updateDict = {}
 
   if (update.id) {
@@ -402,6 +511,7 @@ function readHelperUpdate (update, changeApp = true) {
   readUpdate(update)
 
   // App settings
+  const previousDefinition = config.definitionUUID
   if (update?.app?.id) config.id = update.app.id
   if (update?.app?.definition) config.definitionUUID = update.app.definition
 
@@ -425,9 +535,8 @@ function readHelperUpdate (update, changeApp = true) {
     changeApp === true &&
     config.standalone === true &&
     update?.app?.definition &&
-    update.app.definition !== config.definitionUUID
+    update.app.definition !== previousDefinition
   ) {
-    config.definitionUUID = update.app.definition
     definitionChanged = true
     makeHelperRequest({
       method: 'GET',
@@ -445,7 +554,7 @@ function readHelperUpdate (update, changeApp = true) {
       })
   }
 
-  if (definitionChanged) {
+  if (definitionChanged && typeof config.definitionLoader === 'function') {
     loadDefinition(config.definitionUUID)
       .then((result) => {
         config.definitionLoader(result.definition)
@@ -458,28 +567,52 @@ function readHelperUpdate (update, changeApp = true) {
   }
 }
 
-function checkAgain () {
+function showHelperConnectionWarning (show) {
+  const warning = document.getElementById('helperConnectionWarning')
+  if (warning == null) return // Not every page has the warning
+
+  document.getElementById('helperConnectionWarningAddress').textContent = config.helperAddress
+  warning.style.display = show ? 'block' : 'none'
+}
+
+export function listenForFullscreenKey (target) {
+  // Toggle fullscreen when F11 is pressed in the given window. Key presses go to whichever page has focus, so
+  // apps that show content in an iframe also call this for the iframe's window each time it loads a page.
+  // With a remote display, fullscreen is up to the browser showing it.
+
+  if (config.remoteDisplay !== false) return
   try {
-    document.getElementById('helperConnectionWarningAddress').innerHTML = config.helperAddress
-    document.getElementById('helperConnectionWarning').style.display = 'block'
+    if (target.exhibiteraFullscreenKey === true) return // Already listening
+    target.addEventListener('keydown', function (e) {
+      if (e.key === 'F11') {
+        e.preventDefault()
+        window.pywebview.api.toggle_fullscreen()
+      }
+    })
+    target.exhibiteraFullscreenKey = true
   } catch {
-    // Will fail if these elements don't exist
+    // Browsers don't let a page listen inside another website's page
   }
-  console.log('Could not get defaults... checking again')
-  setTimeout(askForDefaults, 500)
 }
 
 export function askForDefaults (changeApp = true) {
   // Send a message to the local helper and ask for the latest configuration, then use it.
   // Set changeApp === false to supress changing the app based on the current definition
+  // Keeps trying until Apps answers, so the returned Promise only resolves once the configuration is in use.
 
   return makeHelperRequest({
     method: 'GET',
     endpoint: '/system/configuration'
   })
     .then((update) => {
+      showHelperConnectionWarning(false)
       readHelperUpdate(update, changeApp)
-    }, checkAgain)
+    }, () => {
+      showHelperConnectionWarning(true)
+      console.log('Could not get defaults... checking again')
+      return new Promise((resolve) => setTimeout(resolve, 500))
+        .then(() => askForDefaults(changeApp))
+    })
 }
 
 export function checkForHelperUpdates () {
@@ -601,7 +734,7 @@ export function saveScreenshotAsThumbnail (filename) {
       const formData = new FormData()
       if (img != null) {
         formData.append('files', img, filename)
-        fetch(exConfig.api + '/files/uploadThumbnail', {
+        fetch(config.api + '/files/uploadThumbnail', {
           method: 'POST',
           body: formData
         })
@@ -665,11 +798,35 @@ export function createLanguageSwitcher (def, localize) {
     const span = document.createElement('span')
     span.classList = 'ps-2'
     span.style.verticalAlign = 'middle'
-    span.innerHTML = name
+    span.textContent = name
     button.appendChild(span)
 
     langSwitchOptions.appendChild(li)
   }
+}
+
+export function enableHardwareControl (options = {}) {
+  // Create event listeners for requested hardware features
+  // options = {
+  //  language: localize() function
+  //  size: adjustFontSize() function
+  // }
+  // Omit any options you don't want to provide hardware control for
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'l' && options.language != null) {
+      const currentLangIndex = Math.max(config.definition.language_order.indexOf(document.documentElement.lang), 0)
+      let nextLangIndex = currentLangIndex + 1
+      if (nextLangIndex === config.definition.language_order.length) nextLangIndex = 0
+      options.language(config.definition.language_order[nextLangIndex])
+    } else if (options.size != null) {
+      if (ev.key === 'o') {
+        options.size(-0.1)
+      } else if (ev.key === 'p') {
+        options.size(0.1)
+      }
+    }
+  })
 }
 
 export function getColorAsRGBA (el, prop) {
@@ -771,15 +928,118 @@ export function setELementBackground (details, el, defaultColor = '#22222E') {
   }
 }
 
-export function createFont (name, font) {
+export function normalizeFontDefinition (fontValue) {
+  // Take pre-Ex6.1 font definitions and convert them to the new object format
+
+  if (typeof fontValue === 'object' && fontValue !== null && fontValue.path) {
+    return fontValue
+  }
+
+  // If it's a string, check if it's a known legacy font that needs upgrading
+  if (typeof fontValue === 'string') {
+    const legacyFont = _findLegacyFont(fontValue)
+    if (legacyFont) {
+      return legacyFont
+    }
+
+    // If it's a string but NOT in the map (e.g., a custom user-uploaded static font),
+    // wrap it in the new schema format with empty axes to prevent breaking.
+    return {
+      path: fontValue,
+      axes: {}
+    }
+  }
+
+  // Fallback for undefined/corrupted data
+  return legacyFontMap['/_fonts/OpenSans-Regular.ttf']
+}
+
+function _findLegacyFont (fontPath) {
+  // Match a bundled Open Sans font however its path was written. Ex5 saved
+  // '../_fonts/OpenSans-Bold.ttf', Ex6.0 saved '/_fonts/OpenSans-Bold.ttf', and the
+  // Ex6.0 InfoStation default was spelled 'OpenSans-SemiboldItalic.ttf'.
+
+  const match = fontPath.match(/(?:^|\/)_fonts\/(OpenSans-[^/]+\.ttf)$/i)
+  if (match == null) return null
+
+  const fileName = match[1].toLowerCase()
+  const key = Object.keys(legacyFontMap).find((path) => path.toLowerCase() === '/_fonts/' + fileName)
+  return key ? legacyFontMap[key] : null
+}
+
+export function createFont (name, fontPath) {
   // Create the desired font, if it doesn't already exist.
+
+  // First check is this is a built-in Noto font and divert to the correct
+  // pre-configured font stack
+
+  if (fontPath.includes('NotoSans-VariableFont')) {
+    return 'var(--font-stack-sans)'
+  } else if (fontPath.includes('NotoSerif-VariableFont')) {
+    return 'var(--font-stack-serif)'
+  } else if (fontPath.includes('NotoSansMono-VariableFont')) {
+    return 'var(--font-stack-mono)'
+  }
+
+  // If not, load the font and return a reference
 
   const safeName = name.replaceAll(' ', '').replaceAll('.', '').replaceAll('/', '').replaceAll('\\', '')
 
   if ((safeName in config.fontCache) === false) {
-    const fontDef = new FontFace(safeName, 'url(' + encodeURI(font) + ')')
+    const fontDef = new FontFace(safeName, 'url(' + encodeURI(fontPath) + ')')
     document.fonts.add(fontDef)
     config.fontCache[safeName] = true
   }
-  return safeName
+  // Fall back to Noto Sans if the font file can't be loaded
+  return safeName + ', var(--font-stack-sans)'
+}
+
+export function configureFonts (fontDict) {
+  // Take the definition.style.font object and set up the fonts
+  // needed for this definition. Definitions that don't customize fonts won't have one.
+
+  Object.keys(fontDict ?? {}).forEach((key) => {
+    // Convert from pre-Ex6.1 format if needed
+    const fontDef = normalizeFontDefinition(fontDict[key])
+
+    const fontVar = _getFontCSSName(key, fontDef.path)
+    document.documentElement.style.setProperty('--' + key + '-font', fontVar)
+
+    // Apply the axes if this is a variable font
+    const axesVar = getFontCSSAxesString(fontDef.axes)
+    document.documentElement.style.setProperty(`--${key}-font-axes`, axesVar)
+  })
+}
+
+function _getFontCSSName (key, fontPath) {
+  // Get the CSS name of a font derived from the given font path
+  // Returns a Noto font stack if a default font is passed or the
+  // name of a (new or existing) font variable
+
+  const pathLower = (fontPath || '').toLowerCase()
+
+  if (pathLower.includes('notosans-')) {
+    return 'var(--font-stack-sans)'
+  } else if (pathLower.includes('notoserif-')) {
+    return 'var(--font-stack-serif)'
+  } else if (pathLower.includes('notosansmono-')) {
+    return 'var(--font-stack-mono)'
+  }
+
+  // Create and load a custom user font
+  return createFont(key, fontPath)
+}
+
+export function getFontCSSAxesString (fontAxes) {
+  // Return a string that should be the value of the
+  // font-variation-settings CSS parameter
+
+  if (Object.keys(fontAxes).length > 0) {
+    const axisString = Object.entries(fontAxes)
+      .map(([axis, val]) => `"${axis}" ${val}`)
+      .join(', ')
+    return axisString
+  }
+
+  return 'normal'
 }

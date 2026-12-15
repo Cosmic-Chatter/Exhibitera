@@ -74,7 +74,7 @@ def show_webview_window(app: str,
     }
 
     if app not in endpoints or app not in names:
-        print('apps_webview.show_webview_window: Error: app ' + app + ' not recognized.')
+        logging.error("apps_webview.show_webview_window: app %s not recognized.", app)
         return
 
     # If reload=True, destroy any existing copy of this window
@@ -106,11 +106,9 @@ def show_app_window():
     Includes logic for going back and forth from fullscreen.
     """
 
-    # Destroy any existing version of this app
-    for window in webview.windows:
-        if window.title == 'Exhibitera Apps':
-            apps_config.block_closing = True
-            window.destroy()
+    # Any existing version of this app is closed once the new one is open. Windows only lets the program in
+    # front bring a new window to the front, so closing first could leave the new window behind other windows.
+    old_windows = [window for window in webview.windows if window.title == 'Exhibitera Apps']
 
     url = 'http://localhost:' + str(apps_config.defaults["system"]["port"]) + "/app.html"
 
@@ -123,7 +121,12 @@ def show_app_window():
                                        url=url)
 
     new_window.events.closing += on_window_closing
-    new_window.events.loaded += on_window_loaded
+    new_window.events.loaded += on_app_window_loaded
+
+    for window in old_windows:
+        apps_config.block_closing = True
+        window.destroy()
+
     return new_window
 
 
@@ -142,6 +145,50 @@ def on_window_loaded():
     apps_config.block_closing = False
 
 
+def on_app_window_loaded(window):
+    on_window_loaded()
+    if sys.platform == 'win32':
+        focus_page(window)
+
+
+def focus_page(window):
+    """Give keyboard focus to the page in a window on Windows, so key presses such as F11 reach it.
+
+    pywebview focuses the WebView2 control when the window is shown, before the page inside it exists, so the
+    page doesn't get focus until someone clicks in it. Moving focus into the page once it has loaded fixes that.
+    """
+
+    try:
+        # pythonnet's .NET modules, which pywebview has already loaded
+        from System import Func, Object, Type
+        from System.Reflection import BindingFlags
+        from System.Windows.Forms import Form
+        from Microsoft.Web.WebView2.Core import CoreWebView2MoveFocusReason
+
+        form = window.native
+        webview2 = form.browser.webview
+
+        def _focus():
+            # Leave focus alone if another window, such as a settings window, is in front
+            if not Object.ReferenceEquals(Form.ActiveForm, form):
+                return
+
+            # The control only moves focus into the page when it gains focus, and it already has it,
+            # so ask its controller directly
+            field = webview2.GetType().GetField('_coreWebView2Controller',
+                                                BindingFlags.Instance | BindingFlags.NonPublic)
+            controller = field.GetValue(webview2) if field is not None else None
+            if controller is not None:
+                controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic)
+            else:
+                webview2.Focus()
+
+        # Controls can only be used from the window's own thread
+        form.Invoke(Func[Type](_focus))
+    except Exception as e:
+        logging.warning("apps_webview.focus_page: could not focus the page: %s", e)
+
+
 def on_window_closing():
     """ Called when a window is closing, to handle shutdown. """
 
@@ -150,7 +197,7 @@ def on_window_closing():
         return
 
     if len(webview.windows) == 2:
-        print("Shutting down")
+        logging.info("Last window closed. Shutting down.")
         apps_config.root_window.destroy()
 
 

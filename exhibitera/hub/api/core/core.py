@@ -3,7 +3,6 @@ in future Exhibitera versions. It is designed for third-party app developers.
 """
 
 # Standard modules
-import logging
 from typing import Any
 
 # Third-party modules
@@ -14,11 +13,6 @@ import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
 import exhibitera.hub.features.components as hub_components
 
-log_path: str = ex_files.get_path(["hub.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.INFO)
 
 router = APIRouter()
 
@@ -36,8 +30,12 @@ async def handle_ping(data: dict[str, Any], request: Request):
                     "reason": "'uuid' field should be a UUID4 string."}
         return response
 
+    # The uuid names the component's file on disk
+    if not ex_files.filename_safe(data["uuid"]):
+        return {"success": False, "reason": "unsafe_uuid"}
+
     # Translate API fields
-    data["exhibiteraAppID"] = "external"
+    data["exhibiteraAppID"] = "third_party"
     data["api_level"] = 0
     if data.get("current_interaction", "") != "":
         data["currentInteraction"] = data["current_interaction"]
@@ -64,8 +62,8 @@ async def check_connection():
     """Confirm that the connection is active and provide the supported API levels"""
 
     return {"success": True,
-            "supported_apis": [ex_config.api],
-            "supported_api_levels": [ex_config.api_level]}
+            "supported_apis": ['/core', '/v6', '/external/v6', '/external/v6.1'],
+            "supported_api_levels": [0, 6, 6.1]}
 
 
 @router.post("/data/{name}/rawText")
@@ -90,6 +88,10 @@ async def submit_raw_text(name: str,
 @router.get("/data/{name}/rawText")
 async def get_raw_text(name: str):
     """Load the given file and return the raw text."""
+
+    # Only files in the data folder. On Windows, a backslash in the name would reach other folders.
+    if not ex_files.filename_safe(name):
+        return {"success": False, "reason": "unsafe_filename", "text": ""}
 
     file_path = ex_files.get_path(["data", ex_files.with_extension(name, 'txt')], user_file=True)
     result, success, reason = ex_files.get_text(file_path)

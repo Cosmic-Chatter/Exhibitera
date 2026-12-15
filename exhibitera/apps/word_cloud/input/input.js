@@ -68,30 +68,12 @@ function sendTextToServer () {
   // Send the server the text that the user has inputted
   const text = getCleanText()
 
-  if (exCommon.config.standalone === false) {
-    exCommon.makeServerRequest(
-      {
-        method: 'POST',
-        endpoint: '/data/Word_Cloud_' + collectionName + '/rawText',
-        params: { text }
-      })
-      .then((result) => {
-        if (result?.success === true) {
-          clear()
-        }
-      })
-  } else {
-    exCommon.makeHelperRequest({
-      method: 'POST',
-      endpoint: '/data/Word_Cloud_' + collectionName + '/rawText',
-      params: { text }
+  exCommon.appendWordCloudText(collectionName, text)
+    .then((result) => {
+      if (result?.success === true) {
+        clear()
+      }
     })
-      .then((result) => {
-        if (result?.success === true) {
-          clear()
-        }
-      })
-  }
 }
 
 function updateFunc (update) {
@@ -121,7 +103,6 @@ function loadDefinition (definition) {
     document.querySelector('.simple-keyboard').innerText = ''
     keyboard = new Keyboard({
       onChange: input => onChange(input),
-      onKeyPress: button => onKeyPress(button),
       layout: {
         default: [
           'Q W E R T Y U I O P',
@@ -144,17 +125,17 @@ function loadDefinition (definition) {
       document.getElementById('inputField').placeholder = 'Type to enter response'
     }
     if (definition?.content?.localization?.clear && definition.content.localization.clear.trim() !== '') {
-      document.getElementById('clearButton').innerHTML = definition.content.localization.clear
+      document.getElementById('clearButton').textContent = definition.content.localization.clear
     } else {
       document.getElementById('clearButton').innerHTML = 'Clear'
     }
     if (definition?.content?.localization?.submit && definition.content.localization.submit.trim() !== '') {
-      document.getElementById('submitButton').innerHTML = definition.content.localization.submit
+      document.getElementById('submitButton').textContent = definition.content.localization.submit
     } else {
       document.getElementById('submitButton').innerHTML = 'Submit'
     }
     if (definition?.content?.localization?.backspace && definition.content.localization.backspace.trim() !== '') {
-      document.querySelector('.hg-button-bksp').querySelector('span').innerHTML = definition.content.localization.backspace
+      document.querySelector('.hg-button-bksp').querySelector('span').textContent = definition.content.localization.backspace
     } else {
       document.querySelector('.hg-button-bksp').querySelector('span').innerHTML = 'backspace'
     }
@@ -189,18 +170,17 @@ function loadDefinition (definition) {
 
   // Font settings
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--prompt-font', 'prompt-default')
-  root.style.setProperty('--input-font', 'input-default')
-  root.style.setProperty('--submit-font', 'submit-default')
-  root.style.setProperty('--clear-font', 'clear-default')
+  root.style.setProperty('--prompt-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--input-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--submit-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--clear-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--prompt-font-axes', '"wght" 700')
+  root.style.setProperty('--input-font-axes', '"wght" 400')
+  root.style.setProperty('--submit-font-axes', '"wght" 400')
+  root.style.setProperty('--clear-font-axes', '"wght" 400')
 
   // Then, apply the definition settings
-
-  for (const key of Object.keys(definition?.style?.font ?? {})) {
-    const font = new FontFace(key, 'url(' + encodeURI(definition.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  }
+  exCommon.configureFonts(definition?.style?.font ?? {})
 
   // Text size settings
 
@@ -225,12 +205,6 @@ function onInputFocus (event) {
     inputName: event.target.id
   })
 }
-function onInputChange (event) {
-  keyboard.setInput(event.target.value, event.target.id)
-}
-function onKeyPress (button) {
-  if (button === '{lock}' || button === '{shift}') handleShiftButton()
-}
 document.querySelector('#inputField').addEventListener('input', event => {
   keyboard?.setInput(event.target.value)
 })
@@ -239,6 +213,7 @@ function onChange (input) {
   setLengthHint(input.length)
 }
 
+exCommon.trackInteractions()
 exCommon.configureApp({
   name: 'word_cloud_input',
   debug: true,
@@ -246,7 +221,6 @@ exCommon.configureApp({
   parseUpdate: updateFunc
 })
 
-const currentDefintion = ''
 let collectionName = 'default'
 
 document.getElementById('clearButton').addEventListener('click', clear)

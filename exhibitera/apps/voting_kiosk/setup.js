@@ -4,6 +4,7 @@ import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
 import * as exSetup from '../js/exhibitera_setup_common.js'
+import * as exPrograms from '../js/exhibitera_setup_programs.js'
 import * as exMarkdown from '../js/exhibitera_setup_markdown.js'
 
 async function initializeWizard () {
@@ -26,13 +27,7 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Question')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Question')
   } else if (currentPage === 'Question') {
     exSetup.wizardGoTo('Answers')
   } else if (currentPage === 'Answers') {
@@ -197,15 +192,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('voting_kiosk')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 function wizardCreateAnswerOption (userDetails) {
@@ -288,12 +275,11 @@ async function clearDefinitionInput (full = true) {
 
   // Definition details
   document.getElementById('definitionNameInput').value = ''
-  document.getElementById('behaviorInput_recording_interval').value = 60
-  document.getElementById('behaviorInput_touch_cooldown').value = 2
+  exPrograms.showProgramSettings({})
 
   // Markdown fields
   for (const item of ['header', 'subheader', 'footer', 'subfooter']) {
-    const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: '',
       editorDiv: document.getElementById(item + 'Input'),
       commandDiv: document.getElementById(item + 'InputCommandBar'),
@@ -305,7 +291,7 @@ async function clearDefinitionInput (full = true) {
     })
   }
 
-  const successEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+  exMarkdown.createMarkdownEditor({
     content: 'Thank you!',
     editorDiv: document.getElementById('success_messageInput'),
     commandDiv: document.getElementById('success_messageInputCommandBar'),
@@ -318,7 +304,7 @@ async function clearDefinitionInput (full = true) {
 
   // Reset option edit fields
   document.getElementById('optionRow').innerHTML = ''
-  const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+  exMarkdown.createMarkdownEditor({
     content: '',
     editorDiv: document.getElementById('optionInput_label'),
     commandDiv: document.getElementById('optionInputCommandBar_label'),
@@ -369,16 +355,15 @@ function editDefinition (uuid = '') {
   exSetup.configurePreviewFromDefinition(def)
 
   document.getElementById('definitionNameInput').value = def.name
+  exPrograms.showProgramSettings(def)
 
   // Set the appropriate values for the behavior fields
-  for (const key of Object.keys(def?.behavior ?? {})) {
-    const el = document.getElementById('behaviorInput_' + key)
-    if (el != null) el.value = def.behavior[key]
-  }
+  exSetup.createAdvancedSlider(document.getElementById('behaviorInput_recording_interval'), def?.behavior?.recording_interval)
+  exSetup.createAdvancedSlider(document.getElementById('behaviorInput_touch_cooldown'), def?.behavior?.touch_cooldown)
 
   // Markdown fields
   for (const item of ['header', 'subheader', 'footer', 'subfooter']) {
-    const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: def?.text?.[item] ?? '',
       editorDiv: document.getElementById(item + 'Input'),
       commandDiv: document.getElementById(item + 'InputCommandBar'),
@@ -390,7 +375,7 @@ function editDefinition (uuid = '') {
     })
   }
 
-  const successEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+  exMarkdown.createMarkdownEditor({
     content: def?.text?.success_message ?? 'Thank you!',
     editorDiv: document.getElementById('success_messageInput'),
     commandDiv: document.getElementById('success_messageInputCommandBar'),
@@ -409,9 +394,7 @@ function editDefinition (uuid = '') {
   }
 
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background, { mode: 'color', color: '#22222E' })
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   // Set the appropriate values for the layout options
   document.getElementById('columnCountSelect').value = def?.style?.layout?.num_columns ?? 'auto'
@@ -480,7 +463,7 @@ function createSurveyOption (userDetails, populateEditor = false) {
   const headerText = document.createElement('div')
   headerText.setAttribute('id', 'OptionHeaderText_' + details.uuid)
   headerText.classList = 'text-light w-100 text-center font-weight-bold'
-  headerText.innerHTML = formatOptionHeader(details) || 'New option'
+  headerText.textContent = formatOptionHeader(details) || 'New option'
   headerCol.appendChild(headerText)
 
   const bottomRow = document.createElement('div')
@@ -631,7 +614,7 @@ function populateOptionEditor (id) {
   document.getElementById('optionEditor').setAttribute('data-option-id', id)
 
   // Fill in the input fields
-  const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+  exMarkdown.createMarkdownEditor({
     content: details?.label ?? '',
     editorDiv: document.getElementById('optionInput_label'),
     commandDiv: document.getElementById('optionInputCommandBar_label'),
@@ -649,7 +632,7 @@ function populateOptionEditor (id) {
 function setIconUserFile (file = '') {
   // Set the icon_user_file style option and format the GUI to match.
   if (file !== '') {
-    document.getElementById('optionInput_icon_user_file').innerHTML = file
+    document.getElementById('optionInput_icon_user_file').textContent = file
     document.getElementById('optionInput_icon_user_file_DeleteButtonCol').style.display = 'block'
     document.getElementById('optionInput_icon_user_file_Col').classList.add('col-lg-9')
   } else {
@@ -668,16 +651,7 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardAnswerTypeSelect').addEventListener('change', (event) => {
   if (event.target.value === 'custom') {
@@ -690,16 +664,8 @@ document.getElementById('wizardAddAnswerOptionButton').addEventListener('click',
 
 // Main buttons
 
-// Behavior fields
-Array.from(document.querySelectorAll('.behavior-input')).forEach((el) => {
-  el.addEventListener('change', (event) => {
-    const key = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['behavior', key], event.target.value)
-    exSetup.previewDefinition(true)
-  })
-})
-
 // Definition fields
+exPrograms.connectProgramSettings()
 Array.from(document.querySelectorAll('.definition-text-input')).forEach((el) => {
   el.addEventListener('change', (event) => {
     const key = event.target.getAttribute('data-def-key')
@@ -740,7 +706,7 @@ for (const el of document.getElementsByClassName('option-input')) {
     const field = event.target.getAttribute('data-field')
     if (id == null) return
     exSetup.updateWorkingDefinition(['options', id, field], event.target.value)
-    document.getElementById('OptionHeaderText_' + id).innerHTML = formatOptionHeader(exSetup.config.workingDefinition.options[id])
+    document.getElementById('OptionHeaderText_' + id).textContent = formatOptionHeader(exSetup.config.workingDefinition.options[id])
     exSetup.previewDefinition(true)
   })
 }
@@ -753,28 +719,12 @@ document.addEventListener('click', (event) => {
 })
 
 // Style fields
-for (const el of document.querySelectorAll('.color-picker')) {
-  el.addEventListener('change', function () {
-    const value = this.value.trim()
-    const property = this.dataset.property
-    exSetup.updateWorkingDefinition(['style', 'color', property], value)
-    exSetup.previewDefinition(true)
-  })
-}
+exSetup.connectColorInputs()
 
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 // Layout fields
 document.getElementById('columnCountSelect').addEventListener('change', (event) => {
@@ -798,6 +748,7 @@ exSetup.configure({
   initializeWizard,
   loadDefinition: editDefinition,
   blankDefinition: {
+    data_id: '', // Hub stores this definition's votes by this ID. Set for each new definition.
     options: {},
     option_order: [],
     text: {},
@@ -819,11 +770,11 @@ exSetup.configure({
         'success-message-color': '#e06a47'
       },
       font: {
-        button: '/_fonts/OpenSans-Regular.ttf',
-        footer: '/_fonts/OpenSans-Bold.ttf',
-        header: '/_fonts/OpenSans-Bold.ttf',
-        subfooter: '/_fonts/OpenSans-Regular.ttf',
-        subheader: '/_fonts/OpenSans-Regular.ttf'
+        button: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        footer: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        header: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        subfooter: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        subheader: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
       },
       layout: {},
       text_size: {}

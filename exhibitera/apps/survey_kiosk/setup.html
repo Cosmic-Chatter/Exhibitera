@@ -419,6 +419,17 @@
                       </label>
                       <input type="number" min="5" value="10" class="form-control behavior-input" data-property="inactivity_timeout" id="behaviorInput_inactivity_timeout">
                     </div>
+                    <div id="locationCol" class="col-12 col-md-6 col-lg-4" style="display: none;">
+                      <label for="locationSelect" class="form-label">
+                        Location
+                        <span class="badge bg-info ml-1 align-middle text-dark" data-bs-toggle="tooltip" data-bs-placement="top" title="Where this kiosk is. Votes are tagged with the program active there, if any." style="font-size: 0.55em;">?</span>
+                      </label>
+                      <select id="locationSelect" class="form-select"></select>
+                      <div id="locationLoadWarning" class="form-text text-warning" style="display: none;">The locations couldn't be loaded from Hub.</div>
+                    </div>
+                    <div id="programWindowCol" class="col-12 col-lg-6 col-xl-4" style="display: none;">
+                      <div id="behaviorInput_minutes_after_program" class="advanced-slider" data-name="Responses after a program" data-path="behavior>minutes_after_program" data-min="0" data-max="30" data-start="5" data-step="1" data-unit="min" data-note="How long after a program ends its responses still count, as visitors often respond as they leave. A program that starts in that time takes over."></div>
+                    </div>
                     <H5 class="mt-3">Add a langauge</H5>
                       <i>You must add at least one language.</i>
                       <div id="language-picker"></div>
@@ -449,6 +460,24 @@
                   <h4 class="mt-3">Items</h4>
                   <div class="accordion" id="surveyItems"></div>
                   
+                </div>
+              </div>
+            </div>
+
+            <!-- Buttons and messages -->
+            <div class="accordion-item">
+              <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#interfaceText" aria-expanded="false" aria-controls="interfaceText">
+                  Buttons and messages
+                  <div class="accordion-detail">Translate the restart button and the popup shown when a visitor stops.</div>
+                </button>
+              </h2>
+              <div id="interfaceText" class="accordion-collapse collapse" data-bs-parent="#topLevelAccordion">
+                <div class="accordion-body">
+                  <nav class="mt-2">
+                    <div id="interfaceTextNav" class="nav nav-tabs" role="tablist"></div>
+                  </nav>
+                  <div id="interfaceTextContent" class="tab-content"></div>
                 </div>
               </div>
             </div>
@@ -550,15 +579,40 @@
                     </div>
                     <div class="col-0 col-lg-9"></div>
 
-                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Header" data-constAFP-path="style>font>header" data-default="OpenSans-Bold.ttf"></div>
+                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                      data-constAFP-name="Header" 
+                      data-constAFP-path="style>font>header" 
+                      data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                      data-default-axes="{ wght: 700, wdth: 100 }">
+                    </div>
 
-                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Buttons" data-constAFP-path="style>font>button" data-default="OpenSans-Regular.ttf"></div>
+                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                      data-constAFP-name="Buttons" 
+                      data-constAFP-path="style>font>button" 
+                      data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                      data-default-axes="{ wght: 400, wdth: 100 }">
+                    </div>
 
-                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Body text" data-constAFP-path="style>font>body" data-default="OpenSans-Regular.ttf"></div>
+                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                      data-constAFP-name="Body text" 
+                      data-constAFP-path="style>font>body" 
+                      data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                      data-default-axes="{ wght: 400, wdth: 100 }">
+                    </div>
 
-                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Next button" data-constAFP-path="style>font>next" data-default="OpenSans-Regular.ttf"></div>
+                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                      data-constAFP-name="Next button" 
+                      data-constAFP-path="style>font>next" 
+                      data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                      data-default-axes="{ wght: 400, wdth: 100 }">
+                    </div>
 
-                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Restart button" data-constAFP-path="style>font>restart" data-default="OpenSans-Regular.ttf"></div>
+                    <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                      data-constAFP-name="Restart button" 
+                      data-constAFP-path="style>font>restart" 
+                      data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                      data-default-axes="{ wght: 400, wdth: 100 }">
+                    </div>
                   </div>
 
                   <h4 class="mt-2">Text size</h4>

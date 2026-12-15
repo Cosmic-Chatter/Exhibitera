@@ -2,7 +2,7 @@
 
 # Standard modules
 import glob
-import json
+import hashlib
 import logging
 import os
 import pathlib
@@ -29,45 +29,110 @@ except ModuleNotFoundError:
     ffmpeg_path = 'ffmpeg'
 
 
-def path_safe(path: list[str]) -> bool:
-    """Ensure the given path doesn't escape the Exhibitera Apps directory.
-
-    `path` should be a list of directories, which should not include any path separators.
-    """
-
-    if len(path) == 0:
-        return False
-
-    if path[0] not in ['content', 'data', 'definitions', 'thumbnails']:
-        return False
-
-    for item in path:
-        if not isinstance(item, str):
-            return False
-        for char in ['/', '\\', '<', '>', ':', '"', '|', '?', '*']:
-            if char in item:
-                return False
-        if item in ['.', '..']:
-            return False
-
-    return True
-
-
 def get_available_definitions(app_id: str = "all") -> dict[str, Any]:
-    """Return all the *.json definition files that match the given app_id (or all of them)."""
+    """Return all the *.json definition files that match the given app_id (or all of them).
+
+    Previews saved by the setup pages (__preview_<app>.json) aren't real definitions, so they're skipped.
+    """
 
     all_def = glob.glob(ex_files.get_path(["definitions"], user_file=True) + "/*.json")
     to_return = {}
     for path in all_def:
+        if os.path.basename(path).startswith("__preview"):
+            continue
         json_def = ex_files.load_json(path)
         if json_def is not None:
             try:
                 if app_id == "all" or json_def["app"] == app_id:
                     to_return[json_def["uuid"]] = json_def
-            except KeyError:
-                print("Error: Key not found: 'app'")
+            except KeyError as e:
+                logging.error("Definition %s is missing the key %s", os.path.basename(path), e)
 
     return to_return
+
+
+def find_file_uses(filenames: list[str]) -> dict[str, list[dict[str, str]]]:
+    """Return the definitions that use each of the given content files, for the files that are used.
+
+    See _DefinitionReferences for what counts as using a file.
+    """
+
+    references = {name: _file_reference(name) for name in filenames}
+    uses: dict[str, list[dict[str, str]]] = {}
+
+    for definition in get_available_definitions().values():
+        definition_references = _DefinitionReferences(definition)
+        for name in filenames:
+            if definition_references.uses(name, references[name]):
+                uses.setdefault(name, []).append({"uuid": str(definition.get("uuid", "")),
+                                                  "name": str(definition.get("name", "")),
+                                                  "app": str(definition.get("app", ""))})
+
+    for definitions in uses.values():
+        definitions.sort(key=lambda d: d["name"].lower())
+    return uses
+
+
+def get_definition_content(definition: dict[str, Any]) -> list[str]:
+    """Return the files in the content directory that the given definition uses.
+
+    See _DefinitionReferences for what counts as using a file.
+    """
+
+    definition_references = _DefinitionReferences(definition)
+    return [name for name in _content_names()
+            if definition_references.uses(name, _file_reference(name))]
+
+
+def _file_reference(name: str) -> re.Pattern:
+    """Return a pattern that finds /content/<name> in text. It ends where the name does, so photo.jpg doesn't
+    match photo.jpg.bak.
+    """
+
+    return re.compile(re.escape('/content/' + name) + r'(?=$|[\s)"\'?#])')
+
+
+class _DefinitionReferences:
+    """The references a definition makes to content files.
+
+    Every text value in the definition is searched, rather than the fields each app is known to use, so fields
+    like attractors, or ones added later, aren't missed. A value uses a file if it's the file's name, or refers to it
+    as /content/<name>, as fonts and Markdown text do. Timelapse Viewer chooses its files with a pattern, where *
+    matches anything.
+    """
+
+    def __init__(self, definition: dict[str, Any]):
+        self.values = list(_text_values(definition))
+        pattern = definition.get("files") if definition.get("app") == "timelapse_viewer" else None
+        self.pattern = None
+        if isinstance(pattern, str) and pattern != "":
+            self.pattern = re.compile(re.escape(pattern).replace(r'\*', '.*'))
+
+    def uses(self, name: str, reference: re.Pattern) -> bool:
+        if self.pattern is not None and self.pattern.fullmatch(name):
+            return True
+        return any(value == name or reference.search(value) for value in self.values)
+
+
+def _content_names() -> list[str]:
+    """Return the name of every file in the content directory, including those in subdirectories."""
+
+    content_path = ex_files.get_path(["content"], user_file=True)
+    names = [os.path.relpath(os.path.join(dp, f), content_path) for dp, dn, fn in os.walk(content_path) for f in fn]
+    return [x for x in names if not any(part.startswith('.') for part in pathlib.PurePath(x).parts if part)]
+
+
+def _text_values(value: Any):
+    """Yield every string in the given JSON value."""
+
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _text_values(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _text_values(item)
 
 
 def delete_file(file: str, absolute: bool = False):
@@ -81,9 +146,15 @@ def delete_file(file: str, absolute: bool = False):
     if not os.path.exists(file_path):
         return
 
-    print("Deleting file:", file_path)
+    logging.info("Deleting file: %s", file_path)
     with ex_config.binary_file_lock:
         os.remove(file_path)
+
+    delete_thumbnails(file)
+
+
+def delete_thumbnails(file: str):
+    """Delete the thumbnails made from the given content file, so they're made again when next needed."""
 
     load_thumbnail_archive()
     if file in apps_config.thumbnail_archive:
@@ -97,8 +168,7 @@ def delete_file(file: str, absolute: bool = False):
         # Write updated archive to disk
         archive_path = ex_files.get_path(["thumbnails", "v2", "thumbnail_archive.json"], user_file=True)
         with apps_config.thumbnail_lock:
-            with open(archive_path, 'w', encoding='UTF-8') as f:
-                json.dump(apps_config.thumbnail_archive, f, indent=2, sort_keys=True)
+            ex_files.write_json(apps_config.thumbnail_archive, archive_path)
 
 
 def rename_file(old_name: str, new_name: str, absolute: bool = False):
@@ -127,7 +197,7 @@ def rename_file(old_name: str, new_name: str, absolute: bool = False):
             for mimetype_key in apps_config.thumbnail_archive[old_name][size_key]:
                 old_thumb_path_v2 = ex_files.get_path(
                     ["thumbnails", "v2", apps_config.thumbnail_archive[old_name][size_key][mimetype_key]], user_file=True)
-                new_thumb_name = get_thumbnail_name(ex_files.with_extension(new_name, mimetype_key), width=size_key)
+                new_thumb_name = get_thumbnail_name(new_name, force_image=mimetype_key == 'png', width=size_key)
                 new_thumb_path_v2 = ex_files.get_path(
                     ["thumbnails", "v2", new_thumb_name], user_file=True)
                 try:
@@ -141,8 +211,7 @@ def rename_file(old_name: str, new_name: str, absolute: bool = False):
         # Write updated archive to disk
         archive_path = ex_files.get_path(["thumbnails", "v2", "thumbnail_archive.json"], user_file=True)
         with apps_config.thumbnail_lock:
-            with open(archive_path, 'w', encoding='UTF-8') as f:
-                json.dump(apps_config.thumbnail_archive, f, indent=2, sort_keys=True)
+            ex_files.write_json(apps_config.thumbnail_archive, archive_path)
 
     os.rename(old_path, new_path)
     return {"success": True}
@@ -174,8 +243,15 @@ def update_thumbnail_archive(filename: str, width: str | int, thumb_name: str, w
     if write is True:
         archive_path = ex_files.get_path(["thumbnails", "v2", "thumbnail_archive.json"], user_file=True)
         with apps_config.thumbnail_lock:
-            with open(archive_path, 'w', encoding='UTF-8') as f:
-                json.dump(apps_config.thumbnail_archive, f, indent=2, sort_keys=True)
+            ex_files.write_json(apps_config.thumbnail_archive, archive_path)
+
+
+def write_thumbnail_archive() -> None:
+    """Save the thumbnail archive to disk."""
+
+    archive_path = ex_files.get_path(["thumbnails", "v2", "thumbnail_archive.json"], user_file=True)
+    with apps_config.thumbnail_lock:
+        ex_files.write_json(apps_config.thumbnail_archive, archive_path)
 
 
 def load_thumbnail_archive() -> None:
@@ -189,11 +265,11 @@ def load_thumbnail_archive() -> None:
 
     archive_path = ex_files.get_path(["thumbnails", "v2", "thumbnail_archive.json"], user_file=True)
     with apps_config.thumbnail_lock:
-        if os.path.exists(archive_path):
-            with open(archive_path, 'r', encoding='UTF-8') as f:
-                apps_config.thumbnail_archive = json.load(f)
-        else:
-            apps_config.thumbnail_archive = {}
+        archive = ex_files.load_json(archive_path)  # Logs an error if the file is malformed
+        if archive is None:
+            # The archive will be rebuilt as thumbnails are created
+            archive = {}
+        apps_config.thumbnail_archive = archive
 
 
 def create_definition_thumbnail(filename: str, width: int = 600) -> tuple[bool, str]:
@@ -214,10 +290,10 @@ def create_definition_thumbnail(filename: str, width: int = 600) -> tuple[bool, 
         except subprocess.TimeoutExpired:
             proc.kill()
     except OSError as e:
-        print("create_definition_thumbnail: error:", e)
+        logging.error("create_definition_thumbnail: error: %s", e)
         return False, 'OSError'
     except ImportError as e:
-        print("create_definition_thumbnail: error loading FFmpeg: ", e)
+        logging.error("create_definition_thumbnail: error loading FFmpeg: %s", e)
         return False, 'ImportError'
 
     return True, ""
@@ -307,10 +383,10 @@ def create_thumbnail(filename: str,
             update_thumbnail_archive(filename, width, thumb_filename_image, False)
             update_thumbnail_archive(filename, width, thumb_filename_video)
     except OSError as e:
-        print("create_thumbnail: error:", e)
+        logging.error("create_thumbnail: error: %s", e)
         return False, 'OSError'
     except ImportError as e:
-        print("create_thumbnail: error loading FFmpeg: ", e)
+        logging.error("create_thumbnail: error loading FFmpeg: %s", e)
         return False, 'ImportError'
 
     return True, ""
@@ -398,7 +474,7 @@ def get_video_file_details(filename: str) -> tuple[bool, dict[str, Any]]:
             details['height'] = 0
 
     except (OSError, ImportError, ValueError) as e:
-        print(f"get_video_file_details error: {e}")
+        logging.error("get_video_file_details: error: %s", e)
         success = False
 
     return success, details
@@ -427,13 +503,13 @@ def convert_video_to_frames(filename: str, file_type: str = 'jpg'):
                                    creationflags=apps_utilities.get_subprocess_flags())
 
     except OSError as e:
-        print("convert_video_to_frame: error:", e)
+        logging.error("convert_video_to_frame: error: %s", e)
         success = False
     except ImportError as e:
-        print("convert_video_to_frame: error loading FFmpeg: ", e)
+        logging.error("convert_video_to_frame: error loading FFmpeg: %s", e)
         success = False
     except subprocess.TimeoutExpired as e:
-        print("convert_video_to_frame: conversion timed out: ", e)
+        logging.error("convert_video_to_frame: conversion timed out: %s", e)
         success = False
 
     return success
@@ -451,13 +527,25 @@ def get_thumbnail_name(filename: str, force_image: bool = False, width: str | in
     if mimetype == "audio":
         return ex_files.get_path(["_static", "icons", "audio_black.png"])
     elif mimetype == "image" or force_image is True:
-        return pathlib.Path(filename).stem + '_' + str(width) + '.png'
+        return _thumbnail_stem(filename) + '_' + width + '.png'
     elif mimetype == "model":
         return ex_files.get_path(["_static", "icons", "model_black.svg"])
     elif mimetype == "video":
-        return pathlib.Path(filename).stem + '_' + str(width) + '.mp4'
+        return _thumbnail_stem(filename) + '_' + width + '.mp4'
 
     return ""
+
+
+def _thumbnail_stem(filename: str) -> str:
+    """Return the start of the names of the given file's thumbnails.
+
+    It's the file's name without its extension, so it can be recognized, then a hash of its full name, so files that
+    differ only in their extension, like photo.jpg and photo.png, get thumbnails of their own. The readable part is
+    shortened so that long filenames still give names the filesystem allows.
+    """
+
+    digest = hashlib.sha256(filename.encode("UTF-8")).hexdigest()[:8]
+    return pathlib.Path(filename).stem[:100] + '_' + digest
 
 
 def get_thumbnail(filename: str,
@@ -471,12 +559,11 @@ def get_thumbnail(filename: str,
     thumb_name = get_thumbnail_name(filename, force_image=force_image, width=width)
     mimetype = ex_files.get_mimetype(filename)
     if mimetype == "":
-        if ex_config.debug:
-            print(f"get_thumbnail: bad mimetype {mimetype} for file {filename}")
+        logging.debug("get_thumbnail: unknown file type for %s", filename)
         return None, ''
 
     if thumb_name == "":
-        print(f"get_thumbnail: thumbnail name is blank.")
+        logging.warning("get_thumbnail: no thumbnail name for %s", filename)
         return None, mimetype
 
     thumb_path = ex_files.get_path(["thumbnails", "v2", thumb_name], user_file=True)
@@ -486,14 +573,20 @@ def get_thumbnail(filename: str,
     return thumb_path, mimetype
 
 
-def get_definition_thumbnail(uuid_str: str) -> tuple[str, str]:
-    """Retrieve the thumbnail for the given definition or a default one."""
+def find_definition_thumbnail(uuid_str: str) -> str | None:
+    """Return the filename of the given definition's own thumbnail in thumbnails/definitions, or None if it has none."""
 
     thumbs = ex_files.get_directory_contents(['thumbnails', 'definitions'])
     matches = [x for x in thumbs if uuid_str in x]
+    return matches[0] if len(matches) > 0 else None
 
-    if len(matches) > 0:
-        thumb_path = ex_files.get_path(['thumbnails', 'definitions', matches[0]], user_file=True)
+
+def get_definition_thumbnail(uuid_str: str) -> tuple[str, str]:
+    """Retrieve the thumbnail for the given definition or a default one."""
+
+    thumbnail = find_definition_thumbnail(uuid_str)
+    if thumbnail is not None:
+        thumb_path = ex_files.get_path(['thumbnails', 'definitions', thumbnail], user_file=True)
         return thumb_path, ex_files.get_mimetype(thumb_path)
 
     # Need to find a default image
@@ -529,7 +622,6 @@ def get_all_directory_contents(directory: str = "content") -> tuple[list, list[d
     """Recursively search for files in the content directory and its subdirectories"""
 
     if directory not in ["content", "static"]:
-        print("get_all_directory_contents: invalid directory: " + directory)
         logging.warning("get_all_directory_contents: invalid directory: " + directory)
         return [], []
 
@@ -546,6 +638,11 @@ def get_all_directory_contents(directory: str = "content") -> tuple[list, list[d
         file_size, size_text = ex_files.get_file_size(path)
         file_details['size'] = file_size
         file_details['size_text'] = size_text
+        # When the file last changed, in seconds since 1970, for sorting by newest
+        try:
+            file_details['modified'] = os.path.getmtime(path)
+        except OSError:
+            file_details['modified'] = None
         content_details.append(file_details)
 
     return content, content_details
@@ -561,12 +658,12 @@ def check_directory_structure():
         try:
             os.listdir(content_path)
         except FileNotFoundError:
-            print(f"Warning: {directory} directory not found. Creating it...")
+            logging.warning("The %s directory was not found. Creating it.", directory)
 
             try:
                 os.mkdir(content_path)
             except PermissionError:
-                print("Error: unable to create directory. Do you have write permission?")
+                logging.error("Unable to create the %s directory. Check that Apps has write permission.", directory)
 
     sub_dirs = [ex_files.get_path(["thumbnails", "v2"], user_file=True),
                 ex_files.get_path(["thumbnails", "definitions"], user_file=True)
@@ -576,11 +673,3 @@ def check_directory_structure():
             os.listdir(sub_dir)
         except FileNotFoundError:
             os.mkdir(sub_dir)
-
-
-# Set up log file
-log_path: str = ex_files.get_path(["apps.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.ERROR)

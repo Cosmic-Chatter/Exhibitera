@@ -93,35 +93,15 @@ function getTextUpdateFromServer () {
       createWordCloud()
       return
     }
-
-    exCommon.makeServerRequest(
-      {
-        method: 'GET',
-        endpoint: '/data/Word_Cloud_' + collectionName + '/rawText'
-      })
-      .then((result) => {
-        if (result?.success === true) {
-          if (result.text && result.text !== '') {
-            WordCloudOptions.list = createWordList(countText(cleanText(result.text)))
-          }
-        }
-        createWordCloud()
-      })
-  } else {
-    exCommon.makeHelperRequest(
-      {
-        method: 'GET',
-        endpoint: '/data/Word_Cloud_' + collectionName + '/rawText'
-      })
-      .then((result) => {
-        if (result?.success === true) {
-          if (result.text && result.text !== '') {
-            WordCloudOptions.list = createWordList(countText(cleanText(result.text)))
-          }
-        }
-        createWordCloud()
-      })
   }
+
+  exCommon.getWordCloudText(collectionName)
+    .then((text) => {
+      if (text !== '') {
+        WordCloudOptions.list = createWordList(countText(cleanText(text)))
+      }
+      createWordCloud()
+    })
 }
 
 function updateFunc (update) {
@@ -207,22 +187,23 @@ function loadDefinition (definition) {
 
   // Font settings
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--prompt-font', 'prompt-default')
-  WordCloudOptions.fontFamily = 'words-default'
+  root.style.setProperty('--prompt-font', 'var(--font-stack-sans)')
+  WordCloudOptions.fontFamily = 'var(--font-stack-sans)'
+  WordCloudOptions.fontWeight = '400'
 
   // Then, apply the definition settings
-  if ('font' in definition.style) {
-    if (definition.style?.font?.prompt) {
-      const font = new FontFace('prompt', 'url(' + encodeURI(definition.style.font.prompt) + ')')
-      document.fonts.add(font)
-      root.style.setProperty('--prompt-font', 'prompt')
-    }
-    if (definition.style?.font?.words) {
-      const font = new FontFace('words', 'url(' + encodeURI(definition.style.font.words) + ')')
-      document.fonts.add(font)
-      WordCloudOptions.fontFamily = 'words'
-    }
-  }
+  exCommon.configureFonts(definition.style?.font ?? {})
+  // Pre-Ex6.1 definitions store the font as a path, which may be a removed Open Sans font
+  const wordsFont = definition.style?.font?.words == null
+    ? { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
+    : exCommon.normalizeFontDefinition(definition.style.font.words)
+
+  const font = new FontFace('words', 'url(' + encodeURI(wordsFont.path) + ')')
+  document.fonts.add(font)
+  // The cloud is drawn on a canvas, which can't read CSS variables, so name the fallback font
+  WordCloudOptions.fontFamily = "words, 'Noto Sans', sans-serif"
+  WordCloudOptions.fontWeight = wordsFont.axes?.wght ?? 400
+
   root.style.setProperty('--prompt-font-adjust', definition?.style?.text_size?.prompt ?? 0)
 
   getTextUpdateFromServer()
@@ -247,10 +228,10 @@ const WordCloudOptions = {
   shrinkToFit: true,
   shuffle: true,
   backgroundColor: 'white',
-  fontFamily: 'words-default'
+  fontFamily: 'var(--words-font)',
+  fontWeight: '400'
 }
 
-const currentDefinition = ''
 let collectionName = 'default'
 let textUpdateRate = 15
 let textCase = 'lowercase'

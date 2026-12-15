@@ -8,6 +8,7 @@ export function makeServerRequest (opt) {
   // Shortcut for making a server request and returning a Promise
 
   opt.url = hubConfig.serverAddress
+  if (opt.api == null) opt.api = hubConfig.api
   return exUtilities.makeRequest(opt)
 }
 
@@ -37,43 +38,47 @@ export function openMediaInNewTab (filenames, fileTypes) {
   } else {
     margin = 'auto'
   }
-  let html = `
-  <html>
-    <head>
-      <style>
-        @media (orientation: landscape) {
-          .zoomedOut{
-            display: block;
-            height: 100%;
-            margin: ${margin};
-            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-            cursor: zoom-in;
-            -webkit-user-select: none;
-          }
-        }
-        @media (orientation: portrait) {
-          .zoomedOut{
-            display: block;
-            width: 100%;
-            margin: ${margin};
-            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-            cursor: zoom-in;
-            -webkit-user-select: none;
-          }
-        }
 
-        .zoomedIn{
-          display: block;
-          margin: ${margin};
-          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-          cursor: zoom-out;
-          -webkit-user-select: none;
-        }
-      </style>
-      <title>Exhibitera Hub Media Viewer</title>
-    </head>
-    <body style="margin: 0px">
+  // Build the page with DOM calls rather than an HTML string, since the filenames include addresses
+  // that come from components
+  const imageWindow = window.open('', '_blank')
+  if (imageWindow == null) return // Blocked as a pop-up
+  const doc = imageWindow.document
+  doc.title = 'Exhibitera Hub Media Viewer'
+  doc.body.style.margin = '0px'
+
+  const style = doc.createElement('style')
+  style.textContent = `
+    @media (orientation: landscape) {
+      .zoomedOut{
+        display: block;
+        height: 100%;
+        margin: ${margin};
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        cursor: zoom-in;
+        -webkit-user-select: none;
+      }
+    }
+    @media (orientation: portrait) {
+      .zoomedOut{
+        display: block;
+        width: 100%;
+        margin: ${margin};
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        cursor: zoom-in;
+        -webkit-user-select: none;
+      }
+    }
+
+    .zoomedIn{
+      display: block;
+      margin: ${margin};
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      cursor: zoom-out;
+      -webkit-user-select: none;
+    }
   `
+  doc.head.appendChild(style)
 
   for (let i = 0; i < filenames.length; i++) {
     let fileType
@@ -84,32 +89,63 @@ export function openMediaInNewTab (filenames, fileTypes) {
     }
 
     if (fileType === 'image') {
-      html += `<img id="image${String(i)}" class='zoomedOut' src="${filenames[i]}" onclick="toggleZoom(${String(i)})">`
+      const image = doc.createElement('img')
+      image.className = 'zoomedOut'
+      image.src = filenames[i]
+      image.addEventListener('click', () => {
+        image.classList.toggle('zoomedIn')
+        image.classList.toggle('zoomedOut')
+      })
+      doc.body.appendChild(image)
     } else if (fileType === 'video') {
-      html += `<video class='zoomedOut' controls loop>
-      <source src="${filenames[i]}">
-      This file is not playing.
-    </video>`
+      const video = doc.createElement('video')
+      video.className = 'zoomedOut'
+      video.controls = true
+      video.loop = true
+      const source = doc.createElement('source')
+      source.src = filenames[i]
+      video.appendChild(source)
+      video.append('This file is not playing.')
+      doc.body.appendChild(video)
     }
   }
-
-  html += `
-    </body>
-      <script>
-
-        function toggleZoom(val) {
-          document.getElementById("image" + val).classList.toggle('zoomedIn');
-          document.getElementById("image" + val).classList.toggle('zoomedOut');
-        }
-      </script>
-    </html>
-  `
-
-  const imageWindow = window.open('', '_blank')
-  imageWindow.document.write(html)
 }
 
-async function showUpdateInfoModal (id, kind, details) {
+export function openAppsPage (url) {
+  // Open a page on an Apps component in a new tab, carrying over the current login.
+  // Apps runs on a different computer, so it can't use Hub's login cookie. Instead, pass a
+  // one-time code in the URL fragment, which the page exchanges for its own login.
+  // Returns false if the browser wouldn't open a tab.
+
+  // Open the tab right away, while we're still handling the click, so it isn't blocked as a pop-up
+  const newWindow = window.open('', '_blank')
+  if (newWindow == null) return false
+  newWindow.opener = null
+
+  if (hubConfig.user?.uuid == null) {
+    // Not logged in, so there's nothing to carry over
+    newWindow.location = url
+    return true
+  }
+
+  makeServerRequest({
+    method: 'POST',
+    endpoint: '/user/loginHandoff'
+  })
+    .then((response) => {
+      if (response?.success === true) {
+        newWindow.location = url + '#exHandoff=' + encodeURIComponent(response.code)
+      } else {
+        newWindow.location = url
+      }
+    })
+    .catch(() => {
+      newWindow.location = url
+    })
+  return true
+}
+
+export async function showUpdateInfoModal (id, kind, details) {
   // Populate the model with details about the update and show it.
 
   if (kind !== 'hub' && kind !== 'apps') {
@@ -150,169 +186,26 @@ async function showUpdateInfoModal (id, kind, details) {
   exUtilities.showModal('#updateInfoModal')
 }
 
-export function createNotification (componentUUID, message, type = 'info', notificaitonUUID = null) {
-  // Create a notificaiton and add it to hubConfig.notifications
-  // `type` should be one of ['error', 'warning', 'info']
-
-  if (!notificaitonUUID) notificaitonUUID = exUtilities.uuid()
-
-  const notificaiton = {
-    message,
-    type,
-    uuid: notificaitonUUID
-  }
-  const componentNotifications = hubConfig.notifications?.[componentUUID] ?? {}
-  componentNotifications[notificaitonUUID] = notificaiton
-  hubConfig.notifications[componentUUID] = componentNotifications
-}
-
-export function clearNotifications () {
-  // Clear all stored notifications
-
-  hubConfig.notifications = { hub: {} }
-  rebuildNotificationList()
-}
-
-export function clearComponentNotifications (componentUUID) {
-  // Clear all stored notifications for the given component
-
-  delete hubConfig.notifications[componentUUID]
-  rebuildNotificationList()
-}
-
-export function clearNotification (componentUUID, notificaitonUUID) {
-  // Clear the given notification
-
-  delete hubConfig.notifications[componentUUID][notificaitonUUID]
-  rebuildNotificationList()
-}
-
-export function rebuildNotificationList () {
-  // Use hubConfig.notifications to build a set of buttons indicating
-  // that there is a notification from a component.
-
-  const notificationsCol = document.getElementById('notificationsDropdownCol')
-  const dropdownButton = document.getElementById('notificationsDropdownButton')
-  const notificationDisplayRow = document.getElementById('notificationDisplayRow')
-  const componentsWithNotifications = Object.keys(hubConfig.notifications)
-
-  // Clear the existing buttons
-  document.getElementById('notificationDisplayRow').innerHTML = ''
-
-  let notificationCount = 0
-  let worstType = 'info'
-
-  for (const componentUUID of componentsWithNotifications) {
-    // Iterate through the items in the hubConfig.notifications. Each item should correspond
-    // to one component with an notification.
-
-    const component = getExhibitComponent(componentUUID)
-    const componentName = component?.id ?? 'Hub'
-
-    for (const notificationUUID of Object.keys(hubConfig.notifications[componentUUID])) {
-      // Then, iterate through the notifications on the component
-
-      notificationCount += 1
-      let notificationEl
-
-      if (notificationUUID === 'software_update') {
-        if (componentUUID === 'hub') {
-          notificationEl = createNotificationHTML({
-            message: 'Software update available',
-            type: 'info'
-          }, 'Hub')
-          notificationEl.addEventListener('click', () => { showUpdateInfoModal('Hub', 'hub', hubConfig.notifications.hub.software_update) })
-        } else {
-          const labelName = 'Software update available'
-          notificationEl = createNotificationHTML({
-            message: labelName,
-            type: 'info'
-          }, componentName)
-          notificationEl.addEventListener('click', () => { showUpdateInfoModal(componentName, 'apps', hubConfig.notifications[componentUUID].software_update) })
-        }
-      } else if (notificationUUID === 'outdated_os') {
-        if (hubConfig.notifications[componentUUID].outdated_os === false) {
-          notificationCount -= 1
-          continue
-        }
-
-        if (worstType === 'info') worstType = 'warning'
-
-        notificationEl = createNotificationHTML({
-          message: 'This OS may not be supported in the next version of Exhibitera.',
-          type: 'warning'
-        }, componentName)
-      } else if (notificationUUID === 'wake_on_lan_privilege') {
-        if (worstType === 'info') worstType = 'warning'
-        const labelName = 'Hub needs administrator priviliges for full functionality.'
-
-        notificationEl = createNotificationHTML({
-          message: labelName,
-          type: 'warning'
-        }, 'Hub')
-      } else {
-        // Create and add the button
-
-        const notification = (hubConfig.notifications[componentUUID])[notificationUUID]
-        notificationEl = createNotificationHTML(notification, componentName)
-
-        if (notification.type === 'error') {
-          worstType = 'error'
-        } else if ((notification.type === 'warning') && (worstType === 'info')) {
-          worstType = 'warning'
-        }
-      }
-      notificationDisplayRow.appendChild(notificationEl)
-    }
-  }
-
-  // Recolor the dropdown to red to indicate the worst notification type
-  if (worstType === 'error') {
-    dropdownButton.classList.remove('btn-info')
-    dropdownButton.classList.remove('btn-warning')
-    dropdownButton.classList.add('btn-danger')
-  } else if (worstType === 'warning') {
-    dropdownButton.classList.remove('btn-info')
-    dropdownButton.classList.remove('btn-danger')
-    dropdownButton.classList.add('btn-warning')
-  } else {
-    dropdownButton.classList.add('btn-info')
-    dropdownButton.classList.remove('btn-danger')
-    dropdownButton.classList.remove('btn-warning')
-  }
-
-  // Show/hide the dropdown
-  if (notificationCount > 0) {
-    notificationsCol.style.display = 'block'
-    document.getElementById('notificationsCount').innerText = notificationCount
-  } else {
-    notificationsCol.style.display = 'none'
-  }
-}
-
-function createNotificationHTML (notificaiton, componentName) {
-  // Create and return a DOM element representing a notification.
-
-  const colorClass = {
-    error: 'btn-danger',
-    info: 'btn-info',
-    warning: 'btn-warning'
-  }[notificaiton.type] ?? 'btn-info'
-
-  const li = document.createElement('li')
-  li.classList = 'dropdown-item'
-  li.innerHTML = `<button class="btn btn-block ${colorClass}">${componentName}: ${notificaiton.message}</button>`
-
-  return li
-}
-
-export function getGroupName (uuid) {
+export function getActiveGroupName (uuid) {
   // Return the name of a group given its UUID.
 
   for (const group of hubConfig.groups) {
     if (group.uuid === uuid) return group.name
   }
   return uuid
+}
+
+export async function getGroupName (uuid) {
+  // Return the name of a group given its UUID, even if it is archived.
+
+  const result = await makeServerRequest({
+    method: 'GET',
+    endpoint: '/group/' + uuid + '/name'
+  })
+
+  if (!result.success) return uuid
+
+  return result.name
 }
 
 export function sortComponentsByGroup () {
@@ -339,14 +232,14 @@ export function sortGroups (method) {
 
   if (method === 'alphabetical') {
     hubConfig.componentGroups.sort((a, b) => {
-      const aName = getGroupName(a.group).toLowerCase()
-      const bName = getGroupName(b.group).toLowerCase()
+      const aName = getActiveGroupName(a.group).toLowerCase()
+      const bName = getActiveGroupName(b.group).toLowerCase()
       return aName.localeCompare(bName)
     })
   } else if (method === 'status') {
     hubConfig.componentGroups.sort((a, b) => {
-      const aName = getGroupName(a.group).toLowerCase()
-      const bName = getGroupName(b.group).toLowerCase()
+      const aName = getActiveGroupName(a.group).toLowerCase()
+      const bName = getActiveGroupName(b.group).toLowerCase()
       const aStatus = a.getStatus().value
       const bStatus = b.getStatus().value
       if (aStatus > bStatus) return -1
@@ -385,13 +278,7 @@ export function sortDefinitionsByApp (defDict, dropPreview = true) {
 
   // Sort the arrays
   Object.keys(result).forEach((key) => {
-    result[key] = result[key].sort((a, b) => {
-      const aName = a.name.toLowerCase()
-      const bName = b.name.toLowerCase()
-      if (aName > bName) return 1
-      if (bName > aName) return -1
-      return 0
-    })
+    result[key] = exUtilities.sortAlphabetically(result[key], 'name')
   })
 
   return result
@@ -401,18 +288,7 @@ export function sortExhibitComponentsByID () {
   // Take the list of components and return an array sorted
   // alphabetically by their ID
 
-  return hubConfig.exhibitComponents.sort(
-    function (a, b) {
-      const aID = a.id.toLowerCase()
-      const bID = b.id.toLowerCase()
-      if (aID > bID) {
-        return 1
-      } else if (bID > aID) {
-        return -1
-      }
-      return 0
-    }
-  )
+  return exUtilities.sortAlphabetically(hubConfig.exhibitComponents, 'id')
 }
 
 export function checkPermission (action, neededLevel, group = null) {
@@ -457,6 +333,7 @@ export function getUserDisplayName (uuid) {
   // First, check the cache
     if (hubConfig.usersDisplayNameCache[uuid] !== undefined) {
       resolve(hubConfig.usersDisplayNameCache[uuid])
+      return
     }
     makeServerRequest({
       method: 'GET',
@@ -509,10 +386,33 @@ export function getExhibit (uuid) {
   return result
 }
 
+export function getDefinitionDisplayName (definition) {
+  // Return the name to show for the given definition.
+
+  return definition?.name || 'Unnamed definition'
+}
+
 export function getExhibitName (uuid) {
   // Return the name of the specified exhibit, if it exists.
-  
+
   const exhibit = getExhibit(uuid)
   if (exhibit == null) return 'Unknown exhibition'
   return exhibit.name
+}
+
+export function getProgram (uuid) {
+  // Search the programs list for a given uuid and return the corresponding program.
+
+  const result = hubConfig.programs.find(obj => {
+    return obj.uuid === uuid
+  })
+  return result
+}
+
+export function getProgramName (uuid) {
+  // Return the name of the specified program, if it exists.
+
+  const program = getProgram(uuid)
+  if (program == null) return 'Unknown program'
+  return program.name
 }

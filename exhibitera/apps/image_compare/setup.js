@@ -1,14 +1,11 @@
-/* global bootstrap, showdown */
+/* global bootstrap */
 
-import exConfig from '../../common/config.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
 import * as exSetup from '../js/exhibitera_setup_common.js'
 import * as exMarkdown from '../js/exhibitera_setup_markdown.js'
 import * as exLang from '../js/exhibitera_setup_languages.js'
-
-const markdownConverter = new showdown.Converter({ parseImgDimensions: true })
 
 async function initializeWizard () {
   // Set up the wizard
@@ -40,17 +37,9 @@ async function wizardForward (currentPage) {
   const workingDefinition = exSetup.config.workingDefinition
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Languages')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Languages')
   } else if (currentPage === 'Languages') {
-    if (document.getElementById('wizardLanguages').children.length > 0) {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'none'
-
+    if (exSetup.wizardCheckLanguages()) {
       // Add languages to workingDefinition
       const langOrder = []
       for (const langEl of document.getElementById('wizardLanguages').children) {
@@ -66,8 +55,6 @@ async function wizardForward (currentPage) {
       }
       exSetup.updateWorkingDefinition(['language_order'], langOrder)
       exSetup.wizardGoTo('SelectImages')
-    } else {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'block'
     }
   } else if (currentPage === 'SelectImages') {
     const numItems = document.getElementById('wizardImagesNav').childElementCount
@@ -125,8 +112,6 @@ function wizardBack (currentPage) {
 async function wizardCreateDefinition () {
   // Use the provided details to build a definition file.
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
   // Definition name
   const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
   exSetup.updateWorkingDefinition(['name'], defName)
@@ -158,12 +143,7 @@ async function wizardCreateDefinition () {
   exUtilities.hideModal('#setupWizardModal')
   resetWizardFields() // Must clear navs before building new ones for the main editor
 
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('image_compare')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 function wizardBuildPairDetailsPage () {
@@ -189,7 +169,7 @@ function wizardBuildPairDetailsPage () {
     tabButton.setAttribute('data-bs-target', '#wizardPairDetailsPane_' + item.uuid)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = String(num)
+    tabButton.textContent = String(num)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -218,7 +198,7 @@ function wizardBuildPairDetailsPage () {
 
     const image1 = document.createElement('img')
     image1.classList = 'w-100'
-    image1.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image1 + '/thumbnail'
+    image1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image1 + '/thumbnail'
     image1Col.appendChild(image1)
 
     const image1Label = document.createElement('label')
@@ -232,7 +212,7 @@ function wizardBuildPairDetailsPage () {
 
     const image2 = document.createElement('img')
     image2.classList = 'w-100'
-    image2.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image2 + '/thumbnail'
+    image2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image2 + '/thumbnail'
     image2Col.appendChild(image2)
 
     const image2Label = document.createElement('label')
@@ -315,12 +295,14 @@ function editDefinition (uuid = '') {
   // Attractor
   const attractorSelect = document.getElementById('attractorSelect')
   if (def.attractor && def.attractor.trim() !== '') {
-    attractorSelect.innerHTML = def.attractor
+    attractorSelect.textContent = def.attractor
   } else {
     attractorSelect.innerHTML = 'Select file'
   }
   attractorSelect.dataset.filename = def.attractor
   document.getElementById('inactivityTimeoutField').value = def?.inactivity_timeout ?? 30
+
+  document.getElementById('enableHardwareControlCheckbox').checked = def?.hardware_control_enabled ?? false
 
   rebuildItemList()
   const langSelect = document.getElementById('language-select')
@@ -336,9 +318,7 @@ function editDefinition (uuid = '') {
       mode: 'color',
       color: '#000'
     })
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   // Configure the preview frame
   document.getElementById('previewFrame').src = 'index.html?standalone=true&definition=' + def.uuid
@@ -358,9 +338,7 @@ function addItem (wizard = false) {
 
   if (workingDefinition.content_order.length > 7) {
     // We've reached the max number of items
-    if (wizard) {
-
-    } else {
+    if (!wizard) {
       document.getElementById('imagePairMaxNumberWarning').style.display = 'block'
     }
     return
@@ -391,9 +369,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
   tabButton.setAttribute('type', 'button')
   tabButton.setAttribute('role', 'tab')
   // Convert possible Markdown-formatted name
-  const temp = document.createElement('div')
-  temp.innerHTML = markdownConverter.makeHtml(item?.localization?.[def?.language_order?.[0] ?? null]?.name || String(num))
-  tabButton.innerHTML = temp.firstElementChild.innerHTML
+  tabButton.innerHTML = exMarkdown.formatText(item?.localization?.[def?.language_order?.[0] ?? null]?.name || String(num), { string: true, removeParagraph: true })
 
   if (wizard === false) {
     document.getElementById('contentNav').appendChild(tabButton)
@@ -435,7 +411,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
   image1.style.width = '100%'
   image1.style.objectFit = 'contain'
   if ((item.image1 !== '') && (item.image1 != null)) {
-    image1.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image1 + '/thumbnail'
+    image1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image1 + '/thumbnail'
   } else {
     image1.style.display = 'none'
   }
@@ -448,7 +424,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
   const selectImage1Button = document.createElement('button')
   selectImage1Button.classList = 'btn btn-outline-primary w-100 filename-button'
   if ((item.image1 !== '') && (item.image1 != null)) {
-    selectImage1Button.innerHTML = item.image1
+    selectImage1Button.textContent = item.image1
   } else {
     selectImage1Button.innerHTML = 'Select image 1'
   }
@@ -459,8 +435,8 @@ function createItemHTML (item, num, show = false, wizard = false) {
       .then((result) => {
         const file = result[0]
         if (file == null) return
-        selectImage1Button.innerHTML = file
-        image1.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail'
+        selectImage1Button.textContent = file
+        image1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
         exSetup.updateWorkingDefinition(['content', item.uuid, 'image1'], file)
         image1.style.display = 'block'
         exSetup.previewDefinition(true)
@@ -485,7 +461,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
   image2.style.width = '100%'
   image2.style.objectFit = 'contain'
   if ((item.image2 !== '') && (item.image2 != null)) {
-    image2.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.image2 + '/thumbnail'
+    image2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image2 + '/thumbnail'
   } else {
     image2.style.display = 'none'
   }
@@ -498,7 +474,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
   const selectImage2Button = document.createElement('button')
   selectImage2Button.classList = 'btn btn-outline-primary w-100 filename-button'
   if ((item.image2 !== '') && (item.image2 != null)) {
-    selectImage2Button.innerHTML = item.image2
+    selectImage2Button.textContent = item.image2
   } else {
     selectImage2Button.innerHTML = 'Select image 2'
   }
@@ -507,8 +483,8 @@ function createItemHTML (item, num, show = false, wizard = false) {
       .then((result) => {
         const file = result[0]
         if (file == null) return
-        selectImage2Button.innerHTML = file
-        image2.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail'
+        selectImage2Button.textContent = file
+        image2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
         exSetup.updateWorkingDefinition(['content', item.uuid, 'image2'], file)
         image2.style.display = 'block'
         exSetup.previewDefinition(true)
@@ -604,7 +580,7 @@ function createItemHTML (item, num, show = false, wizard = false) {
       let i = 1
       for (const el of wizardImagesNav.children) {
         if (i === 1) el.click()
-        el.innerHTML = String(i)
+        el.textContent = String(i)
         i++
       }
     }
@@ -671,7 +647,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     tabButton.setAttribute('data-bs-target', '#itemLocalizationPane_' + item.uuid + '_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = String(lang.english_name)
+    tabButton.textContent = String(lang.english_name)
     tabList.appendChild(tabButton)
 
     // Create corresponding pane
@@ -704,7 +680,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     const thisLangI = i
     const nameInput = document.createElement('div')
     nameCol.appendChild(nameInput)
-    const nameEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: item?.localization?.[code]?.name || '',
       editorDiv: nameInput,
       commandDiv: nameInputCommandBar,
@@ -718,11 +694,9 @@ function createItemLocalizationHTML (item, pane, itemNum) {
         // If this is the primary language, update the name on the tab
         if (thisLangI === 0) {
           if (name !== '') {
-            const temp = document.createElement('div')
-            temp.innerHTML = markdownConverter.makeHtml(name)
-            itemTab.innerHTML = temp.firstElementChild.innerHTML
+            itemTab.innerHTML = exMarkdown.formatText(name, { string: true, removeParagraph: true })
           } else {
-            itemTab.innerHTML = String(itemNum)
+            itemTab.textContent = String(itemNum)
           }
         }
         exSetup.previewDefinition(true)
@@ -747,7 +721,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     const image1NameInput = document.createElement('div')
     image1NameCol.appendChild(image1NameInput)
 
-    const image1NameEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: item?.localization?.[code]?.image1_name || '',
       editorDiv: image1NameInput,
       commandDiv: image1CommandBar,
@@ -775,7 +749,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     const image2NameInput = document.createElement('div')
     image2NameCol.appendChild(image2NameInput)
 
-    const image2NameEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: item?.localization?.[code]?.image1_name || '',
       editorDiv: image2NameInput,
       commandDiv: image2CommandBar,
@@ -803,7 +777,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     const infoTitleInput = document.createElement('div')
     infoTitleCol.appendChild(infoTitleInput)
 
-    const titleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: item?.localization?.[code]?.info_title || '',
       editorDiv: infoTitleInput,
       commandDiv: infoTitleCommandBar,
@@ -831,7 +805,7 @@ function createItemLocalizationHTML (item, pane, itemNum) {
     const infoBodyInput = document.createElement('div')
     infoBodyCol.appendChild(infoBodyInput)
 
-    const textEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: item?.localization?.[code]?.info_text || '',
       editorDiv: infoBodyInput,
       commandDiv: infoBodyCommandBar,
@@ -870,7 +844,7 @@ function createHomeTextLocalizationHTML (tabList = null, navContent = null) {
     tabButton.setAttribute('data-bs-target', '#homeTextLocalizationPane_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = String(lang.english_name)
+    tabButton.textContent = String(lang.english_name)
     tabList.appendChild(tabButton)
 
     // Create corresponding pane
@@ -899,7 +873,7 @@ function createHomeTextLocalizationHTML (tabList = null, navContent = null) {
 
     const titleInput = document.createElement('div')
     titleCol.appendChild(titleInput)
-    const titleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: def?.misc_text?.title?.localization?.[code] || '',
       editorDiv: titleInput,
       commandDiv: titleCommandBar,
@@ -924,7 +898,7 @@ function createHomeTextLocalizationHTML (tabList = null, navContent = null) {
 
     const subtitleInput = document.createElement('div')
     subtitleCol.appendChild(subtitleInput)
-    const subtitleEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: def?.misc_text?.subtitle?.localization?.[code] || '',
       editorDiv: subtitleInput,
       commandDiv: subtitleCommandBar,
@@ -1016,16 +990,7 @@ exLang.createLanguagePicker(document.getElementById('language-select'), rebuildI
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.dataset.currentPage)
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.dataset.currentPage)
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardAddImagePairButton').addEventListener('click', () => {
   const warning = document.getElementById('wizardMaxImagePairsWarning')
@@ -1043,7 +1008,7 @@ document.getElementById('attractorSelect').addEventListener('click', (event) => 
   exFileSelect.createFileSelectionModal({ filetypes: ['image', 'video'], multiple: false })
     .then((files) => {
       if (files.length === 1) {
-        event.target.innerHTML = files[0]
+        event.target.textContent = files[0]
         event.target.dataset.filename = files[0]
         onAttractorFileChange()
       }
@@ -1059,6 +1024,10 @@ document.getElementById('inactivityTimeoutField').addEventListener('change', (ev
   exSetup.updateWorkingDefinition(['inactivity_timeout'], event.target.value)
   exSetup.previewDefinition(true)
 })
+document.getElementById('enableHardwareControlCheckbox').addEventListener('click', (event) => {
+  exSetup.updateWorkingDefinition(['hardware_control_enabled'], event.target.checked)
+  exSetup.previewDefinition(true)
+})
 
 // Content
 document.getElementById('addItemButton').addEventListener('click', (event) => {
@@ -1070,29 +1039,13 @@ document.getElementById('imagePairMaxNumberWarningDismissButton').addEventListen
 })
 
 // Style fields
-for (const el of document.querySelectorAll('.coloris')) {
-  el.addEventListener('change', function () {
-    const value = this.value.trim()
-    const property = this.dataset.property
-    exSetup.updateWorkingDefinition(['style', 'color', property], value)
-    exSetup.previewDefinition(true)
-  })
-}
+exSetup.connectColorInputs()
 
 // Font fields
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Text size fields
-for (const el of document.querySelectorAll('.text-size-slider')) {
-  el.addEventListener('input', (event) => {
-    const property = event.target.dataset.property
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-}
+exSetup.connectTextSizeSliders()
 
 // Set helper address for use with exCommon.makeHelperRequest
 exCommon.config.helperAddress = window.location.origin
@@ -1127,12 +1080,12 @@ exSetup.configure({
         titleColor: '#f5f5f0'
       },
       font: {
-        info_pane_body: '/_fonts/OpenSans-Regular.ttf',
-        info_pane_title: '/_fonts/OpenSans-Bold.ttf',
-        item_name: '/_fonts/OpenSans-Regular.ttf',
-        label: '/_fonts/OpenSans-Regular.ttf',
-        subtitle: '/_fonts/OpenSans-Regular.ttf',
-        title: '/_fonts/OpenSans-Bold.ttf'
+        info_pane_body: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        info_pane_title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        item_name: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        label: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        subtitle: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } }
       },
       text_size: {}
     }

@@ -1,3 +1,74 @@
+# **Exhibitera 6.1**
+_If you are upgrading from Exhibitera 5.3, Hub and Apps must all be upgraded at the same time. If you are upgrading from Exhibitera 5.2 or earlier, install and launch 5.3 once before installing 6.1._
+
+## Hub
+
+### General
+- When opening an Apps setup page from Hub, you'll now be logged in automatically.
+
+### Analytics
+- Filter collected data by date or column before downloading.
+- Large datasets now prepare to download twice as quickly.
+
+### Components
+- Copying a definition between components now also copies the definition's thumbnail.
+
+### Flexible Tracker
+- See a live preview of the tracker while editing a template.
+- See a preview of how the data will be recorded while editing a template.
+- Continue collecting data even if the connection to Hub is temporarily lost.
+- Timer widgets now have a _Record start time_ option that saves the timestamp at which the timer is first started during a session.
+- Dropdown, Number, and Text widgets can now be marked as required.
+- Counter widgets can now have a maximum set (their minimum is zero).
+- Number widgets can now have a minimum and maximum set.
+- Slider widgets can now have labels for the end of the slider.
+- Change the name of a template after it is created. All collected data will remain associated with the template.
+- Clone an existing template to reuse its structure without contributing to the same data file.
+
+### Programs
+_Programs represent recurring events that take place in a specific location, like a theater._
+- Configure things like digital signage or DMX lighting to change relative to the start and end time of a program.
+
+### Schedule
+- Add programs to a schedule to bundle together recurring actions.
+- Times are displayed in 12- or 24-hour format depending on your location and preference.
+- Fixed issue in which scheduled actions did not occur on time on days in which a Daylight Saving Time change occurs.
+
+## Apps
+
+### General
+- Integrate your app with physical exhibit buttons by using a Makey Makey or similar device. An option to enable hardware control has been added to select apps to allow for tactile interaction.
+- When editing a definition, you now get a warning if you are about to lose unsaved changes.
+- When editing a definition, press Ctrl-S to save it.
+- Many improvements to the file picker, including sort options.
+
+#### Font improvements
+Exert more control over the appearance of text using Exhibitera's new font system. Noto is now the default font, providing consistent character appearance across every supported language. Additionally:
+- See rich previews when selecting a font during setup.
+- Support for variable fonts.
+- Support for Chinese (Hong Kong).
+
+### Data
+- Filter collected data by date or column before downloading.
+
+### Image Compare
+- Enable hardware control to use physical buttons to select an image pair and swipe between images.
+
+### InfoStation
+- Adjust the height of the tab bar in portrait orientation.
+- Adjust the corner radius of tab buttons.
+
+### Survey Kiosk
+- Connect collected votes with specific programs by setting the kiosk's location.
+
+### Timeline Explorer
+- Enable hardware control to move the timeline using physical buttons.
+- Support for ultra-wide or ultra-tall displays.
+
+### Voting Kiosk
+- Connect collected votes with specific programs by setting the kiosk's location.
+
+
 # **Exhibitera 6**
 _Exhibitera Hub and Apps must all be upgraded to version 6 at the same time._
 

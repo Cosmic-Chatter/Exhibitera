@@ -465,6 +465,14 @@
                       </label>
                       <input type="number" class="form-control" min="10" value="30" id="inactivityTimeoutField">
                     </div>
+                    <div class="col-12 col-lg-6 d-flex">
+                      <div class="form-check align-self-end">
+                        <input class="form-check-input" type="checkbox" value="" id="enableHardwareControlCheckbox">
+                        <label class="form-check-label" for="enableHardwareControlCheckbox">
+                          Enable hardware control <span class="badge bg-info ml-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Use a keyboard-like device to select image pairs and control the slider. See Help for more details." style="font-size: 0.55em;">?</span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -613,17 +621,47 @@
                       </div>
                       <div class="col-0 col-lg-9"></div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Title" data-constAFP-path="style>font>title" data-default="OpenSans-Bold.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                        data-constAFP-name="Title"
+                        data-constAFP-path="style>font>title" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 700, wdth: 100 }">
+                      </div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Subtitle" data-constAFP-path="style>font>subtitle" data-default="OpenSans-Regular.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker"
+                        data-constAFP-name="Subtitle" 
+                        data-constAFP-path="style>font>subtitle" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 400, wdth: 100 }">
+                      </div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Item name" data-constAFP-path="style>font>item_name" data-default="OpenSans-Regular.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                        data-constAFP-name="Item name" 
+                        data-constAFP-path="style>font>item_name" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 400, wdth: 100 }">
+                      </div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Label" data-constAFP-path="style>font>label" data-default="OpenSans-Regular.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                        data-constAFP-name="Label" 
+                        data-constAFP-path="style>font>label" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 400, wdth: 100 }">
+                      </div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Info pane title" data-constAFP-path="style>font>info_pane_title" data-default="OpenSans-Bold.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                        data-constAFP-name="Info pane title" 
+                        data-constAFP-path="style>font>info_pane_title" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 700, wdth: 100 }">
+                      </div>
       
-                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" data-constAFP-name="Info pane text" data-constAFP-path="style>font>info_pane_body" data-default="OpenSans-Regular.ttf"></div>
+                      <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                        data-constAFP-name="Info pane text" 
+                        data-constAFP-path="style>font>info_pane_body" 
+                        data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                        data-default-axes="{ wght: 400, wdth: 100 }">
+                      </div>
                     </div>
       
                     <h4 class="mt-2">Text size</h4>

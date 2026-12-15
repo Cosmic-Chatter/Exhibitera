@@ -37,8 +37,11 @@ function loadDefinition (definition) {
   root.style.setProperty('--button-size', definition?.style?.layout?.button_size || 30)
   root.style.setProperty('--header-height', definition?.style?.layout?.header_height || 10)
   root.style.setProperty('--sidebar-width', definition?.style?.layout?.sidebar_width || 30)
+  root.style.setProperty('--tab-bar-height', definition?.style?.layout?.tab_bar_height || 7)
   root.style.setProperty('--toolbar-height', definition?.style?.layout?.toolbar_height || 5)
-  root.style.setProperty('--section-corner-radius', definition?.style?.layout?.section_corner_radius || 2)
+  // A radius of 0 makes square corners, so only use the default when it isn't set
+  root.style.setProperty('--section-corner-radius', definition?.style?.layout?.section_corner_radius ?? 2)
+  root.style.setProperty('--tab-button-corner-radius', definition?.style?.layout?.tab_button_corner_radius ?? 10)
 
   if (parseInt(definition?.style?.layout?.header_height || 10) === 0) {
     document.getElementById('mastheadDiv').style.display = 'none'
@@ -60,9 +63,12 @@ function loadDefinition (definition) {
   root.style.setProperty('--tab-button-text-color', '#f5f5f0')
   root.style.setProperty('--quote-color', '#f5f5f0')
   root.style.setProperty('--caption-color', '#e6e6e2')
-  root.style.setProperty('--header-font', 'header-default')
-  root.style.setProperty('--body-font', 'body-default')
-  root.style.setProperty('--section-header-font', 'section-header-default')
+  root.style.setProperty('--header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--body-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--section-header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--caption-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--quote-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--button-font', 'var(--font-stack-sans)')
   root.style.setProperty('--header-font-size-adjust', '0')
   root.style.setProperty('--section-header-font-size-adjust', '0')
   root.style.setProperty('--body-font-size-adjust', '0')
@@ -87,11 +93,7 @@ function loadDefinition (definition) {
     exCommon.setBackground(definition.style.background, root, '#719abf')
   }
 
-  Object.keys(definition.style.font).forEach((key) => {
-    const font = new FontFace(key, 'url(' + encodeURI(definition.style.font[key]) + ')')
-    document.fonts.add(font)
-    document.documentElement.style.setProperty('--' + key + '-font', key)
-  })
+  exCommon.configureFonts(definition?.style?.font)
 
   Object.keys(definition.style.text_size).forEach((key) => {
     document.documentElement.style.setProperty('--' + key + '-font-size-adjust', definition.style.text_size[key])
@@ -290,7 +292,6 @@ function gotoTab (id) {
 function hideAttractor () {
   // Make the attractor layer invisible
 
-  exCommon.config.currentInteraction = true
   const attractorOverlay = document.getElementById('attractorOverlay')
   attractorOverlay.style.opacity = 0
   setTimeout(() => {
@@ -312,7 +313,6 @@ function updateFunc (update) {
 function resetActivityTimer () {
   // Cancel the existing activity timer and set a new one
 
-  exCommon.config.currentInteraction = true
   clearTimeout(inactivityTimer)
   inactivityTimer = setTimeout(showAttractor, timeoutDuration)
 }
@@ -349,7 +349,7 @@ function showAttractor () {
     }
   }
 
-  exCommon.config.currentInteraction = false
+  exCommon.endInteraction()
 
   const attractorOverlay = document.getElementById('attractorOverlay')
   const navTabContent = document.getElementById('nav-tabContent')
@@ -388,6 +388,7 @@ let defaultLang = ''
 let textTabs = [] // Holds ids of textTabs.
 let firstTab = ''
 
+exCommon.trackInteractions()
 document.addEventListener('touchstart', resetActivityTimer)
 document.addEventListener('click', resetActivityTimer)
 document.getElementById('fontSizeDecreaseButton').addEventListener('click', fontSizeDecrease)

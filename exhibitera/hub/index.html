@@ -10,6 +10,7 @@
     <link rel="icon" type="image/x-icon" href="_static/icons/green.ico">
 
     <link rel="stylesheet" href="css/bootstrap_5_3/bootstrap.min.css">
+    <link rel="stylesheet" href="css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="css/webpage.css">
 
     <title></title>
@@ -25,13 +26,31 @@
         <div class="modal-dialog modal-dialog-centered exhibitera-dialog" role="document">
           <div class="modal-content">
             <div class="modal-header">
-              <h4 class="modal-title">Welcome to Exhibitera 6</h4>
+              <h4 class="modal-title">Welcome to Exhibitera 6.1</h4>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" style="max-height: 55vh; overflow-y: auto;">
               <p>
                 <i>View <a href="https://github.com/Cosmic-Chatter/Exhibitera/blob/main/exhibitera/changelog.md" target="_blank">full list</a> of changes</i>
               </p>
+
+              <H5>Introducing <i>Programs</i></H5>
+              <p>
+                Many museums have films, tour departures, or other events that occur on a regular schedule. With programs, you can bundle together actions into one clean schedule entry. And if you evaluate your activities using Voting Kiosk or Survey Kiosk, automatically connect visitor feedback with the specific program they are responding to.
+              </p>
+              
+              
+              <H5>Fonts galore</H5>
+              <p>
+                Exhibitera Apps now provides varients of hte Noto font for every supported language. For the first time, fully style the characters used in all 63 supported languages. When switching fonts, enjoy new rich font previews and support for variable fonts.
+              </p>
+
+              <H5>Flexible Tracker is better than ever</H5>
+              <p>
+                Flexible Tracker now provides a live preview when configuring templates. New options for every type of widget give your evaluators more power and precision than ever before. And when you're ready to download data, select it all or filter by date or column.
+              </p>
+              
+              <H4>Previously in Exhibitera 6...</H4>
               
               <H5><i>Exhibits</i> are now <i>Exhibitions</i></H5>
               <p>
@@ -77,6 +96,14 @@
                     <option value="auto">Auto (match system)</option>
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label" for="userPreferencesModalTimeFormatSelect">Time format</label>
+                  <select id="userPreferencesModalTimeFormatSelect" class="form-select">
+                    <option value="auto">Auto (match system)</option>
+                    <option value="12-hour">12-hour</option>
+                    <option value="24-hour">24-hour</option>
                   </select>
                 </div>
                 <div class="col-6 d-flex flex-column justify-content-end">
@@ -184,6 +211,18 @@
                         <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Create, view, and modify issues and change maintenance status." style="font-size: 0.55em; color: black">?</span>
                       </label>
                       <select id="editUserPermissionMaintenance" class="form-select editUserField">
+                        <option value="none">None</option>
+                        <option value="view">View</option>
+                        <option value="edit">Edit</option>
+                      </select>
+                    </div>
+                    <!-- Programs permission -->
+                    <div class="col d-flex flex-column justify-content-end">
+                      <label class="form-label" for="editUserPermissionPrograms">
+                        Programs
+                        <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Create, view, and modify programs." style="font-size: 0.55em; color: black">?</span>
+                      </label>
+                      <select id="editUserPermissionPrograms" class="form-select editUserField">
                         <option value="none">None</option>
                         <option value="view">View</option>
                         <option value="edit">Edit</option>
@@ -652,7 +691,7 @@
                               </select>
                             </div>
                             <div class="col d-flex">
-                              <a id='componentInfoModalFullSettingsButton' class="btn btn-primary w-100 align-self-end" target='_blank'>Full settings</a>
+                              <a id='componentInfoModalFullSettingsButton' class="btn btn-primary w-100 align-self-end apps-page-link" target='_blank'>Full settings</a>
                             </div>
                             
                           </div>
@@ -1164,7 +1203,7 @@
           <div id="galleryNameField"></div>
           <div class="d-flex align-items-center">
             <span id="exhibitNameField"></span>
-            <button id="exhibitModifiedButton" class="ms-2 btn btn-sm btn-outline-secondary">Modified</button>  
+            <button id="exhibitModifiedButton" class="ms-2 btn btn-sm btn-outline-secondary" style="display: none;">Modified</button>  
           </div>
         </div>
         <div class="col-2">
@@ -1207,45 +1246,39 @@
       </div>
 
       <!-- Top navigation bar -->
-      <nav>
-        <ul class="nav nav-tabs" id="nav-tab" role="tablist">
+      <nav id="dynamic-nav">
+        <ul class="nav nav-tabs flex-nowrap" id="nav-tab" role="tablist">
           <li class="nav-item">
             <a class="nav-link active" id="nav-components-tab" data-bs-toggle="tab" href="#nav-components" role="tab" aria-controls="nav-components" aria-selected="true">Components</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-block d-sm-block" id="nav-schedule-tab" data-bs-toggle="tab" href="#nav-schedule" role="tab" aria-controls="nav-schedule" aria-selected="false">Schedule</a>
+            <a class="nav-link" id="nav-schedule-tab" data-bs-toggle="tab" href="#nav-schedule" role="tab" aria-controls="nav-schedule" aria-selected="false">Schedule</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-sm-block" id="nav-exhibits-tab" data-bs-toggle="tab" href="#nav-exhibits" role="tab" aria-controls="nav-exhibits" aria-selected="false">Exhibitions</a>
+            <a class="nav-link" id="nav-exhibits-tab" data-bs-toggle="tab" href="#nav-exhibits" role="tab" aria-controls="nav-exhibits" aria-selected="false">Exhibitions</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-sm-block" id="nav-issues-tab" data-bs-toggle="tab" href="#nav-issues" role="tab" aria-controls="nav-issues" aria-selected="false">Maintenance</a>
+            <a class="nav-link" id="nav-programs-tab" data-bs-toggle="tab" href="#nav-programs" role="tab" aria-controls="nav-programs" aria-selected="false">Programs</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-md-block" id="nav-analytics-tab" data-bs-toggle="tab" href="#nav-analytics" role="tab" aria-controls="nav-analytics" aria-selected="false">Analytics</a>
+            <a class="nav-link" id="nav-issues-tab" data-bs-toggle="tab" href="#nav-issues" role="tab" aria-controls="nav-issues" aria-selected="false">Maintenance</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-lg-block" id="nav-users-tab" data-bs-toggle="tab" href="#nav-users" role="tab" aria-controls="nav-users" aria-selected="false">Users</a>
+            <a class="nav-link" id="nav-analytics-tab" data-bs-toggle="tab" href="#nav-analytics" role="tab" aria-controls="nav-analytics" aria-selected="false">Analytics</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-lg-block" id="nav-settings-tab" data-bs-toggle="tab" href="#nav-settings" role="tab" aria-controls="nav-settings" aria-selected="false">Settings</a>
+            <a class="nav-link" id="nav-users-tab" data-bs-toggle="tab" href="#nav-users" role="tab" aria-controls="nav-users" aria-selected="false">Users</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link d-none d-lg-block" id="nav-help-tab" data-bs-toggle="tab" href="#nav-help" role="tab" aria-controls="nav-help" aria-selected="false">Help</a>
+            <a class="nav-link" id="nav-settings-tab" data-bs-toggle="tab" href="#nav-settings" role="tab" aria-controls="nav-settings" aria-selected="false">Settings</a>
           </li>
-          
-          <!-- Dropdown for overflow items -->
-          <li class="nav-item dropdown d-block d-lg-none">
-            <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">More</a>
-            <div class="dropdown-menu">
-              <!-- <a class="dropdown-item d-block d-sm-none" id="nav-schedule-dropdown-tab" data-bs-toggle="tab" href="#nav-schedule" role="tab" aria-controls="nav-schedule" aria-selected="false">Schedule</a> -->
-              <a class="dropdown-item d-block d-sm-none" id="nav-exhibits-dropdown-tab" data-bs-toggle="tab" href="#nav-exhibits" role="tab" aria-controls="nav-exhibits" aria-selected="false">Exhibitions</a>
-              <a class="dropdown-item d-block d-sm-none" id="nav-issues-dropdown-tab" data-bs-toggle="tab" href="#nav-issues" role="tab" aria-controls="nav-issues" aria-selected="false">Maintenance</a>
-              <a class="dropdown-item d-block d-md-none" id="nav-analytics-dropdown-tab" data-bs-toggle="tab" href="#nav-analytics" role="tab" aria-controls="nav-analytics d-block d-md-none" aria-selected="false">Analytics</a>
-              <a class="dropdown-item" id="nav-users-dropdown-tab" data-bs-toggle="tab" href="#nav-users" role="tab" aria-controls="nav-users" aria-selected="false">Users</a>
-              <a class="dropdown-item" id="nav-settings-dropdown-tab" data-bs-toggle="tab" href="#nav-settings" role="tab" aria-controls="nav-settings" aria-selected="false">Settings</a>
-              <a class="dropdown-item" id="nav-help-dropdown-tab" data-bs-toggle="tab" href="#nav-help" role="tab" aria-controls="nav-help" aria-selected="false">Help</a>
-            </div>
+          <li class="nav-item">
+            <a class="nav-link" id="nav-help-tab" data-bs-toggle="tab" href="#nav-help" role="tab" aria-controls="nav-help" aria-selected="false">Help</a>
+          </li>
+          <!-- Dropdown menu -->
+          <li class="nav-item dropdown id-overflow-dropdown d-none">
+            <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button">More</a>
+            <div class="dropdown-menu dropdown-menu-end" id="overflow-menu"></div>
           </li>
         </ul>
       </nav>
@@ -1615,6 +1648,7 @@
                             <option value="power_off">Power off components</option>
                             <option value="refresh_page">Refresh components</option>
                             <option value="restart">Restart components</option>
+                            <option value="run_program">Run program</option>
                             <option value="set_definition">Set defintion</option>
                             <option value="set_dmx_scene">Set DMX lighting scene</option>
                             <option value="set_exhibit">Set exhibition</option>
@@ -1711,7 +1745,7 @@
             <div class="modal-dialog modal-dialog-centered exhibitera-dialog" role="document">
               <div class="modal-content">
                 <div class="modal-header">
-                  <h5 id="editExhibitActionModalTitle" class="modal-title">Edit action</h5>
+                  <h5 id="editExhibitActionModalTitle" class="modal-title">Add action</h5>
                   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -1738,7 +1772,7 @@
                       </div>
                     </div>
                   </div>
-                  <div id="editExhibitActionEditErrorAlert" class="text-danger w-100" style="display: none;"></div>
+                  <div id="editExhibitActionEditErrorAlert" class="alert alert-danger my-2 w-100" style="display: none;"></div>
                 </div>
                 <div class="modal-footer">
                   <button type="button" class="btn btn-danger" me-auto id="editExhibitActionEditDeleteActionButton">Delete action</button>
@@ -1766,7 +1800,7 @@
                   Create
                 </button>
                 <ul class="dropdown-menu w-100">
-                  <li><button id="createExhibitButton" class='dropdown-item'>Create empty</button></li>
+                  <li><button id="createExhibitButton" class='dropdown-item'>Create new</button></li>
                   <li><button id="cloneExhibitButton" class='dropdown-item'>Clone selected</button></li>
                 </ul>
               </div>
@@ -1793,7 +1827,7 @@
           </div>
 
           <!-- Edit exhibit fields -->
-           <div id="editExhibitPane" class="row gy-2 mt-2" style="display: none;">
+          <div id="editExhibitPane" class="row gy-2 mt-2" style="display: none;">
 
             <div class="col-12">
               <hr class="mt-0">
@@ -1854,7 +1888,223 @@
               </H4>
               <div id="editExhibitActionsList"></div>
             </div>
-           </div>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="nav-programs" role="tabpanel" aria-labelledby="nav-programs-tab">
+
+          <!-- Add program action modal -->
+          <div class="modal" tabindex="-1" role="dialog" id="programActionEditModal">
+            <div class="modal-dialog modal-dialog-centered exhibitera-dialog" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 id="programActionEditModalTitle" class="modal-title">Add action</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <form id="programActionEditForm" onsubmit="event.preventDefault();">
+                    <div class="form-group">
+                      <div class="row gy-2">
+                        <div class="col-6 col-md-3 col-sm-4">
+                          <label for="programActionTimeInput">
+                            Time offset (min)
+                            <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="When to trigger this action relative to the time of the program. E.g., set '-5' to trigger the action 5 minutes before the program starts." style="font-size: 0.55em; color: black">?</span>
+                          </label>
+                          <input type="number" class="form-control" id="programActionTimeInput">
+                        </div>
+                        <div class="col-6 col-md-4">
+                          <label for="programActionSelector">Action</label>
+                          <select class="form-select" id="programActionSelector">
+                            <option value="note">Add note</option>
+                            <option value="power_on">Power on components</option>
+                            <option value="power_off">Power off components</option>
+                            <option value="set_definition">Set defintion</option>
+                            <option value="set_dmx_scene">Set DMX lighting scene</option>
+                            <option value="set_exhibit">Set exhibition</option>
+                          </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                          <label id="programActionTargetSelectorLabel" for="programActionTargetSelector">Target</label>
+                          <select class="form-select" id="programActionTargetSelector">
+                          </select>
+                        </div>
+                        <div class="col-6">
+                          <label id="programActionValueSelectorLabel" for="programActionValueSelector">Value</label>
+                          <select class="form-select" id="programActionValueSelector">
+                          </select>
+                        </div>
+                        <div class="col-12 mt-2">
+                          <input id="programActionNoteInput" class="form-control" type="text" placeholder="Type short comment here.">
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                  <div id="programActionEditErrorAlert" class="alert alert-danger w-100" style="display: none;"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-danger" me-auto id="programActionEditDeleteActionButton">Delete action</button>
+                  <button type="button" class="btn btn-primary ms-auto" id="programActionEditSubmitButton">Save changes</button>
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Delete program confirmation modal -->
+          <div class="modal" tabindex="-1" role="dialog" id="programDeleteModal">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Delete program?</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <p>Deleting a program moves it to the archive and permanently removes its thumbnail and trailer files.</p>
+                  <div id="programDeleteModalScheduleWarning" class="alert alert-warning" style="display: none;">
+                    This program is used in the following schedule<span id="programDeleteModalScheduleWarningPlural"></span>. Deleting it will remove it from these schedules:
+                      <ul id="programDeleteModalScheduleList" class="mb-0"></ul>
+                  </div>
+                </div>
+                <div class="modal-footer">
+                  <button id="programDeleteModalConfirmButton" type="button" class="btn btn-danger ms-auto">Delete</button>
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Archived programs modal -->
+          <div class="modal" tabindex="-1" role="dialog" id="archivedProgramsModal">
+            <div class="modal-dialog modal-dialog-centered exhibitera-dialog" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Archived programs</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <div id="archivedProgramsModalList" style="max-height: 60vh; overflow-y: auto; overflow-x: hidden;"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="row mt-2 gy-2">
+            <div class="col-6 col-sm-4 col-md-4 col-xl-3 d-flex">
+              <select class="form-select" id="programSelect"></select>
+              <div class="dropdown ps-2">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">⚙</button>
+                <ul class="dropdown-menu">
+                  <li><button id="viewProgramArchiveButton" class="dropdown-item">View archived</button></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-3 col-sm-2 col-md-2">
+              <button id="editProgramButton" class="btn btn-primary w-100">Edit</button>
+            </div>
+            <div class='col-4 col-sm-3 col-md-2'>
+              <div class="dropdown w-100">
+                <button class="btn btn-primary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  Create
+                </button>
+                <ul class="dropdown-menu w-100">
+                  <li><button id="createProgramButton" class='dropdown-item'>Create new</button></li>
+                  <li><button id="cloneProgramButton" class='dropdown-item'>Clone selected</button></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-4 col-sm-3 col-md-2">
+              <button class='btn btn-danger w-100' id="deleteSelectedProgramButton">Delete</button>
+            </div>
+            <div class="col-4 col-sm-3 col-md-2">
+              <button class='btn btn-success w-100' id="saveProgramButton" style="display: none;">Save</button>
+            </div>
+          </div>
+
+          <div id="editProgramPane" class="row gy-2 mt-2" style="display: none;">
+            <div class="col-3 border-end">
+              <label class="form-label" for="editProgramNameField">
+                Name
+              </label>
+              <input type="text" class="form-control" id="editProgramNameField">
+              <label class="form-label mt-2" for="editProgramDescriptionField">
+                Description
+              </label>
+              <textarea class="form-control" id="editProgramDescriptionField"></textarea>
+              <label class="form-label mt-2" for="editProgramLocationField">
+                Location
+                <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="To add a location, ask an administrator to create a group." style="font-size: 0.55em; color: black">?</span>
+              </label>
+              <select id="editProgramLocationField" class="form-select"></select>
+            </div>
+
+            <div class="col-5 border-end">
+              <div class="row">
+                <div class="col-6">
+                  <label class="form-label" for="editProgramDurationField">
+                    Duration (min)
+                  </label>
+                  <input type="number" id="editProgramDurationField" class="form-control" min="1" step="1" value="60">
+                </div>
+                <div class="col-6">
+                  <label class="form-label" for="editProgramCapacityField">
+                    Capacity
+                  </label>
+                  <input type="number" id="editProgramCapacityField" class="form-control" min="1" step="1">
+                </div>
+              </div>
+
+              <div class="row mt-2">
+                <div class="col-6">
+                  <div class='my-2' id='programUploadProgressBarContainer_thumbnail' style="display: none;">
+                    <div class="progress" style="height: 25px;">
+                      <div id='programUploadProgressBar_thumbnail' class="progress-bar" role="progressbar" style="width: 30%; font-size: large;" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                  </div>
+                  <label class="btn btn-outline-primary text-wrap w-100">
+                    <span id="editProgramThumbnailFilename" class="w-100">Select thumbnail</span>
+                    <input hidden="" type="file" accept="image/*" class="form-control-file" id="editProgramThumbnailButton">
+                  </label>
+
+                  <img class="w-100 mt-2" id="programMediaPreview_thumbnail" style="display: none;">
+                </div>
+                <div class="col-6">
+                  <div class='my-2' id='programUploadProgressBarContainer_trailer' style="display: none;">
+                    <div class="progress" style="height: 25px;">
+                      <div id='programUploadProgressBar_trailer' class="progress-bar" role="progressbar" style="width: 30%; font-size: large;" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                  </div>
+                  <label class="btn btn-outline-primary text-wrap w-100">
+                    <span id="editProgramTrailerFilename" class="w-100">Select trailer</span>
+                    <input hidden="" type="file" accept="video/*" class="form-control-file" id="editProgramTrailerButton">
+                  </label>
+                  <video controls disablePictureInPicture controlsList="nodownload noremoteplayback" class="w-100 mt-2" id="programMediaPreview_trailer" style="display: none;"></video>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-4">
+              <button class="btn btn-primary" id="editProgramAddActionButton">Add action</button>
+              <div id="editProgramActionList"></div>
+            </div>
+            
+          </div>
+          
+          <!-- Onboarding pane -->
+          <div id="onboarding_programs" class="row mt-3" style="display: none;">
+            <div class="col-12 col-sm-10 offset-sm-1 col-md-8 offset-md-2 col-lg-6 offset-lg-3">
+              <div class="alert alert-primary alert-dismissible fade show" role="alert" >
+                <H5 class="text-center">Programs</H5>
+                <p>
+                  Programs are recurring events with common attributes. With programs, you can aggregate visitor feedback and simplify your scheduled actions.
+                </p>
+                <button data-name="programs" type="button" class="btn-close onboarding-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            </div>
+          </div>
+
         </div>
 
         <div class="tab-pane fade" id="nav-issues" role="tabpanel" aria-labelledby="nav-issues-tab">
@@ -1919,50 +2169,36 @@
             </div>
           </div>
 
-          <!-- Edit tracker template modal -->
-          <div class="modal" tabindex="-1" role="dialog" id="editTrackerTemplateModal" >
-            <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: min(95%, 1000px); width: min(95%, 1000px);">
+          <!-- Unsaved tracker template changes modal -->
+          <div class="modal" tabindex="-1" role="dialog" id="trackerUnsavedChangesModal">
+            <div class="modal-dialog modal-dialog-centered" role="document">
               <div class="modal-content">
                 <div class="modal-header">
-                  <h5 id="editTrackerTemplateModalTitle" class="modal-title h2">Edit template: TEST</h5>
+                  <h5 class="modal-title">Discard unsaved changes?</h5>
                 </div>
-                <div class="modal-body" style="height: calc(70vh);">
-                  <div id='editTrackerCurrentWidgets' class='row h-100'>
-                    <div class='col-4 col-sm-3 col-md-2 border-right'>
-                      <H3>Widgets</H3>
-                      <div id='editTrackerAvailableWidgets'>
-                        <button class="btn btn-secondary w-100 mt-1" id="editTrackerTemplateModalAddCounterButton">Counter</button>
-                        <button id="editTrackerTemplateModalAddDropdownButton" class="btn btn-secondary w-100 mt-1">Dropdown</button>
-                        <button id="editTrackerTemplateModalAddNumberButton" class="btn btn-secondary w-100 mt-1">Number</button>
-                        <button id="editTrackerTemplateModalAddSliderButton" class="btn btn-secondary w-100 mt-1">Slider</button>
-                        <button id="editTrackerTemplateModalAddTextButton" class="btn btn-secondary w-100 mt-1">Text</button>
-                        <button id="editTrackerTemplateModalAddTimerButton" class="btn btn-secondary w-100 mt-1">Timer</button>
-                      </div>
-                    </div>
-                    <div class='col-4 col-sm-5 col-md-6 border-right border-left h-100'>
-                      <H3>Current layout</H3>
-                      <i>The number of widgets per row will depend on which device Flexible Tracker is used on.</i>
-                      <div id='editTrackerTemplateModalCurrentLayout' class='row' style="max-height: 85%; overflow-y: auto;">
-                      </div>
-                    </div>
-                    <div class='col-4 border-left h-100 d-flex flex-column' style="max-height: 100%; overflow-y: auto;">
-                      <H3>Widget properties</H3>
-                      <div id="editTrackerTemplatePropertiesDiv"></div>
-                      
-                    </div>
-                  </div>
+                <div class="modal-body">
+                  Your changes to "<span id="trackerUnsavedChangesTemplateName"></span>" haven't been saved.
                 </div>
                 <div class="modal-footer">
-                  <div class="form-check me-auto">
-                    <input class="form-check-input" type="checkbox" value="" id="editTrackerTemplateGuestFacingCheckbox">
-                    <label class="form-check-label" for="editTrackerTemplateGuestFacingCheckbox">
-                      Guest-facing 
-                      <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Enable guests to input responses without changing templates." style="font-size: 0.55em; color: black">?</span>
-                      <span class="badge bg-secondary">Beta</span>
-                    </label>
-                  </div>
-                  <button id="editTrackerTemplateModalSubmitChangesButton" type="button" class="btn btn-primary">Save</button>
-                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                  <button id="trackerUnsavedChangesKeepButton" type="button" class="btn btn-secondary">Keep editing</button>
+                  <button id="trackerUnsavedChangesDiscardButton" type="button" class="btn btn-danger">Discard changes</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shown when a template is saved without a name -->
+          <div class="modal" tabindex="-1" role="dialog" id="trackerNameRequiredModal">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Name required</h5>
+                </div>
+                <div class="modal-body">
+                  A name is required. Enter a name for this template, then save again.
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
                 </div>
               </div>
             </div>
@@ -1976,11 +2212,51 @@
                   <h5 class="modal-title">Delete <span id="deleteTrackerTemplateModalTemplateName"></span>?</h5>
                 </div>
                 <div class="modal-body">
-                  Deleting a template cannot be undone.
+                  Deleting a template cannot be undone. Data collected with it are kept, and can still be downloaded from the Data section.
                 </div>
                 <div class="modal-footer">
                   <button id="deleteTrackerTemplateFromModalButton" type="button" class="btn btn-danger">Delete template</button>
                   <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Download part of a dataset: the records in a time range, with chosen columns -->
+          <div class="modal" tabindex="-1" role="dialog" id="downloadTrackerDataSubsetModal">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Download subset of <span id="trackerDataSubsetName"></span></h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <div id="trackerDataSubsetTimeRange">
+                    <div class="h6">Time range</div>
+                    <div class="row gy-2">
+                      <div class="col-12 col-sm-6">
+                        <label for="trackerDataSubsetStart" class="form-label">From</label>
+                        <input type="datetime-local" id="trackerDataSubsetStart" class="form-control" step="60">
+                      </div>
+                      <div class="col-12 col-sm-6">
+                        <label for="trackerDataSubsetEnd" class="form-label">To</label>
+                        <input type="datetime-local" id="trackerDataSubsetEnd" class="form-control" step="60">
+                      </div>
+                    </div>
+                    <div class="form-text">Records without a time are left out once you change the range.</div>
+                  </div>
+                  <div id="trackerDataSubsetNoTimes" class="fst-italic" style="display: none;">These data don't record times, so they can't be limited to a time range.</div>
+                  <div class="d-flex align-items-center mt-3 mb-1">
+                    <div class="h6 mb-0 me-auto">Columns</div>
+                    <button id="trackerDataSubsetSelectAll" type="button" class="btn btn-link btn-sm">All</button>
+                    <button id="trackerDataSubsetSelectNone" type="button" class="btn btn-link btn-sm">None</button>
+                  </div>
+                  <div id="trackerDataSubsetColumns"></div>
+                </div>
+                <div class="modal-footer">
+                  <div id="trackerDataSubsetCount" class="me-auto fw-bold"></div>
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                  <button type="button" class="btn btn-primary" id="trackerDataSubsetDownloadButton">Download</button>
                 </div>
               </div>
             </div>
@@ -2010,29 +2286,113 @@
           <H3 class='mt-2'>Flexible Tracker</H3>
           <i>With Flexible Tracker, you can create custom interfaces for surveys and evaluations.</i>
           <div class="row mt-3">
-            <div class='col-6 col-md-5 col-lg-4 col-xl-3'>
-              <input type="text" id='createTrackerTemplateName' class='form-control' placeholder="Enter template name"></input>
-            </div>
-            <div class="col-6 col-md-3 col-lg-3 col-xl-2">
-              <button id="createTrackerTemplateButton" class='btn btn-primary w-100'>Create template</button>
-            </div>
-          </div>
-          <div class="row mt-3">
-            <div class="col-12 mt-2">
+            <div class="col-12">
               <H4>Templates</H4>
               <i>Templates define the layout of a Flexible Tracker data collection interface.</i>
             </div>
-            <div class="col-6 col-md-2 mt-2">
+          </div>
+          <!-- Manage template buttons, as for exhibitions and programs -->
+          <div class="row mt-2 gy-2">
+            <div class="col-6 col-sm-4 col-md-4 col-lg-3 col-xl-2">
               <select id="trackerTemplateSelect" class="form-select"></select>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
+            <div class="col-3 col-sm-2 col-md-2">
               <button id="launchTrackerButton" class='btn btn-primary w-100'>Launch</button>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
-              <button id="showEditTrackerTemplateButton" class='btn btn-info w-100'>Edit</button>
+            <div class="col-3 col-sm-2 col-md-2">
+              <button id="showEditTrackerTemplateButton" class='btn btn-primary w-100'>Edit</button>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
+            <div class='col-4 col-sm-3 col-md-2'>
+              <div class="dropdown w-100">
+                <button class="btn btn-primary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  Create
+                </button>
+                <ul class="dropdown-menu w-100">
+                  <li><button id="createTrackerTemplateButton" class='dropdown-item'>Create new</button></li>
+                  <li><button id="cloneTrackerTemplateButton" class='dropdown-item'>Clone selected</button></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-4 col-sm-3 col-md-2">
               <button id="deleteTrackerTemplateButton" class='btn btn-danger w-100'>Delete</button>
+            </div>
+          </div>
+          <!-- Edit tracker template -->
+          <div id="trackerTemplateEditor" class="row gy-2 mt-2" style="display: none;">
+            <div class="col-12">
+              <hr class="mt-0">
+              <div class="row gy-2 align-items-center">
+                <div class="col-12 col-md-5 col-lg-4">
+                  <div class="input-group">
+                    <label class="input-group-text" for="trackerTemplateEditorNameInput">Name</label>
+                    <input type="text" id="trackerTemplateEditorNameInput" class="form-control">
+                  </div>
+                </div>
+                <div class="col-12 col-md-auto">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="" id="editTrackerTemplateGuestFacingCheckbox">
+                    <label class="form-check-label" for="editTrackerTemplateGuestFacingCheckbox">
+                      Guest-facing 
+                      <span class="badge bg-info ms-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Enable guests to input responses without changing templates." style="font-size: 0.55em; color: black">?</span>
+                      <span class="badge bg-secondary">Beta</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="col-6 col-md-2 col-xl-1 ms-md-auto">
+                  <button id="trackerTemplateEditorSaveButton" class="btn btn-success w-100">Save</button>
+                </div>
+                <div class="col-6 col-md-2 col-xl-1">
+                  <button id="trackerTemplateEditorCloseButton" class="btn btn-secondary w-100">Close</button>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-lg-7">
+              <div class="row gy-2">
+                <div class="col-12 col-sm-6 col-xl-4">
+                  <div class="dropdown">
+                    <button class="btn btn-primary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">Add widget</button>
+                    <ul class="dropdown-menu w-100">
+                      <li><button class="dropdown-item" data-add-tracker-widget="counter">Counter</button></li>
+                      <li><button class="dropdown-item" data-add-tracker-widget="dropdown">Dropdown</button></li>
+                      <li><button class="dropdown-item" data-add-tracker-widget="number">Number</button></li>
+                      <li><button class="dropdown-item" data-add-tracker-widget="slider">Slider</button></li>
+                      <li><button class="dropdown-item" data-add-tracker-widget="text">Text</button></li>
+                      <li><button class="dropdown-item" data-add-tracker-widget="timer">Timer</button></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+              <div class="h5 mt-3">Widgets</div>
+              <div class="row gy-2">
+                <div class="col-5 border-end">
+                  <div id="trackerWidgetList" class="row row-cols-1 gy-2"></div>
+                  <div id="trackerWidgetListEmpty" class="fst-italic" style="display: none;">Add a widget to get started.</div>
+                </div>
+                <div class="col-7">
+                  <div id="trackerWidgetEditPane" style="display: none;">
+                    <div class="row gy-2 gx-1 mb-2">
+                      <div class="col-6 col-md-3">
+                        <button id="trackerWidgetUpButton" class="btn btn-info btn-sm w-100">▲</button>
+                      </div>
+                      <div class="col-6 col-md-3">
+                        <button id="trackerWidgetDownButton" class="btn btn-info btn-sm w-100">▼</button>
+                      </div>
+                      <div class="col-12 col-md-4 offset-md-2">
+                        <button id="trackerWidgetDeleteButton" class="btn btn-danger btn-sm w-100">Delete</button>
+                      </div>
+                    </div>
+                    <div id="editTrackerTemplatePropertiesDiv"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-lg-5">
+              <div class="h5 mb-0">Preview</div>
+              <i>Records made in the preview aren't saved. The number of widgets per row depends on the device.</i>
+              <!-- The preview is an iPad-sized page in landscape, scaled down to fit -->
+              <div id="trackerTemplatePreviewFrame" class="border rounded mt-2 overflow-hidden position-relative" style="aspect-ratio: 1024 / 768;">
+                <iframe id="trackerTemplatePreview" class="position-absolute top-0 start-0 border-0" style="width: 1024px; height: 768px; transform-origin: 0 0;" title="Tracker preview"></iframe>
+              </div>
             </div>
           </div>
           <div class='row mt-3'>
@@ -2040,16 +2400,24 @@
               <H4>Data</H4>
               <i>Download data collected by Flexible Tracker or deposited by another Exhibitera-compatible app.</i>
             </div>
-            <div class="col-6 col-md-2 mt-2">
+            <div class="col-10 col-sm-6 col-md-4 mt-2 pe-1">
               <select id="trackerDataSelect" class="form-select"></select>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
-              <button id="getAvailableTrackerDataButton" class='btn btn-primary w-100'>Refresh list</button>
+            <div class="col-2 col-sm-1 ps-0 mt-2">
+              <button id="getAvailableTrackerDataButton" class="btn w-100" style="border: var(--bs-border-width) solid var(--bs-border-color);" data-bs-toggle="tooltip" data-bs-placement="top" title="Refresh list"><span class="bi bi-arrow-clockwise"></span></button>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
-              <button id="downloadTrackerDataButton" class='btn btn-info w-100'>Download</button>
+            <div class="col-6 col-sm-3 col-md-3 col-lg-2 col-xl-2 mt-2">
+              <div class="dropdown w-100">
+                <button class="btn btn-info dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  Download
+                </button>
+                <ul id="downloadTrackerDataMenu" class="dropdown-menu w-100">
+                  <li><button id="downloadTrackerDataButton" class='dropdown-item'>Download all</button></li>
+                  <li><button id="showDownloadTrackerDataSubsetButton" class='dropdown-item'>Download subset</button></li>
+                </ul>
+              </div>
             </div>
-            <div class="col-6 col-md-3 col-lg-2 col-xl-2 mt-2">
+            <div class="col-6 col-sm-2 mt-2">
               <button id="showDeleteTrackerDataModalButton" class='btn btn-danger w-100'>Delete</button>
             </div>
           </div>
@@ -2058,20 +2426,39 @@
 
         <div class="tab-pane fade" id="nav-settings" role="tabpanel" aria-labelledby="nav-settings-tab">
 
-          <!-- Delete group confirmation -->
+          <!-- Archive group confirmation -->
           <div class="modal" tabindex="-1" role="dialog" id="deleteGroupModal">
             <div class="modal-dialog modal-dialog-centered" role="document">
               <div class="modal-content">
                 <div class="modal-header">
-                  <h5 class="modal-title">Delete group?</h5>
+                  <h5 class="modal-title">Archive group?</h5>
                   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body text-danger">
-                  Deleting a group cannot be undone.
+                <div class="modal-body">
+                  Archived groups are removed from the group list but can be restored at any time.
                 </div>
                 <div class="modal-footer">
-                  <button id="deleteGroupConfirmationButton" type="button" class="btn btn-danger ms-auto">Delete</button>
+                  <button id="deleteGroupConfirmationButton" type="button" class="btn btn-danger ms-auto">Archive</button>
                   <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+
+          <!-- Archived groups modal -->
+          <div class="modal" tabindex="-1" role="dialog" id="archivedGroupsModal">
+            <div class="modal-dialog modal-dialog-centered exhibitera-dialog" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Archived groups</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                  <div id="archivedGroupsModalList" style="max-height: 60vh; overflow-y: auto; overflow-x: hidden;"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                 </div>
               </div>
             </div>
@@ -2090,6 +2477,8 @@
           <div class="row mt-0 gy-2">
             <div class="col-4 col-sm-3 col-md-2 border-end">
               <button id="settingsAddGroupButton" class="btn btn-primary w-100">Add group</button>
+              <button id="settingsViewArchivedGroupsButton" class="btn btn-info w-100 mt-2">View archived</button>
+
             </div>
             <div class="col-8 col-sm-9 col-md-10">
               <div id="settingsGroupsRow" class="row gy-2 row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-5"></div>

@@ -34,6 +34,23 @@
       .timer-view {
         font-family: monospace;
       }
+      /* Multiple-choice dropdowns: a one-line button showing the choices, which opens a
+         scrolling list of checkboxes whose long options wrap */
+      .dropdown-checklist > .form-select {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dropdown-checklist.is-invalid > .form-select {
+        border-color: var(--bs-form-invalid-border-color);
+      }
+      .dropdown-checklist > .dropdown-menu {
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      .dropdown-checklist .form-check {
+        margin-bottom: 0.25em;
+      }
     </style>
 
     <title>Flexible Tracker</title>
@@ -43,37 +60,59 @@
   <body>
     <div class="container-fluid">
 
-      <div id="connectionWarning" class="position-fixed row w-100" style="display: none; z-index:999;">
-        <div class="alert alert-danger col-auto mx-auto" role="alert">Server Connection Lost</div>
-      </div>
+      <!-- Floats over the page so the widgets don't move, and lets taps through to them -->
+      <div id="recordSavedNotice" class="alert alert-success position-fixed top-0 start-50 translate-middle-x mt-2 py-1 px-3 shadow" style="display: none; z-index: 1000; pointer-events: none;">Record saved</div>
 
       <div class="row mt-2 ">
-        <div id="titleCol" class="col-12">
+        <div id="titleCol" class="col-12 col-sm-10">
           <H1>Flexible Tracker</H1>
         </div>
+        <div class="col-2 d-flex align-items-center justify-content-end pb-2 pb-sm-0">
+          <a id="connectionWarning" tabindex="0" role="button" class="badge rounded-pill text-bg-danger fs-6 text-decoration-none status-indicator" style="display: none;" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" aria-label="Hub can't be reached. Records are kept on this device until it's back.">!</a>
+              <a id="recordsWaitingNotice" tabindex="0" role="button" class="badge rounded-pill text-bg-warning fs-6 ms-2  text-decoration-none status-indicator" style="display: none;" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom"></a>
+        </div>
         <div class="col-12">
-          <div class="row">
+          <div class="row gy-2">
             <div class="col-6 col-sm-4 col-md-3 col-lg-2">
               <button id="recordButton" class="btn btn-success w-100">Record</button>
             </div>
             <div class="col-6 col-sm-4 col-md-3 col-lg-2">
               <button id="clearButton" class="btn btn-danger w-100">Clear</button>
             </div>
-            <div id="definitionListCol" class="col-12 col-md-5 mt-2">
-              <div class="input-group">
-                Select Template:
-                <select id="definitionListDropdown" class="form-select ms-3" style="width: 40%;">
-                  <option value=""></option>
-                </select>
-              </div>
+            <div id="definitionListCol" class="col-12 col-sm-8 col-md-6 col-lg-6 d-flex align-items-center">
+              <span class="text-nowrap me-3">Template:</span>
+              <select id="definitionListDropdown" class="form-select">
+                <option value=""></option>
+              </select>
             </div>
           </div>
         </div>
       </div>
-      <div id="cardRow" class="row mt-4"></div>
+      <div id="previewNotice" class="alert alert-info py-1 mt-2 mb-0" style="display: none;">Preview: records made here aren't saved.</div>
+      <div id="recordErrorNotice" class="alert alert-danger py-1 mt-2 mb-0" style="display: none;">This record wasn't saved. Check the connection to Hub and press Record again.</div>
+      <div id="cardRow" class="row mt-md-4"></div>
     </div>
 
-  <script type="text/javascript" src="js/bootstrap_5_3/bootstrap.min.js"></script>
+    <!-- In preview mode, shows the record that would have been saved -->
+    <div class="modal" tabindex="-1" role="dialog" id="previewRecordModal">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Recorded data preview</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="fst-italic">This is a preview, so the record below wasn't sent to Hub. The preview will not appear during normal usage.</p>
+            <div id="previewRecordFields"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <script type="text/javascript" src="js/bootstrap_5_3/bootstrap.bundle.min.js"></script>
   <script type="text/javascript" src="js/showdown.min.js"></script>
 
   <script type="module" src="js/tracker_app.js"></script>

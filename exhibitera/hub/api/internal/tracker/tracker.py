@@ -1,0 +1,73 @@
+# Standard modules
+import os
+from typing import Any
+
+# Third-party modules
+from fastapi import APIRouter, Body, Depends
+
+# Exhibitera modules
+import exhibitera.common.files as ex_files
+import exhibitera.hub.features.datasets as hub_datasets
+import exhibitera.hub.tools as hub_tools
+import exhibitera.hub.features.users as hub_users
+
+
+router = APIRouter(prefix='/tracker')
+
+
+@router.post("/template/create", dependencies=[Depends(hub_users.require_permission("analytics", "edit"))])
+async def create_tracker_template(
+        template: dict[str, Any] = Body(description='A dictionary containing the template'),
+        tracker_uuid: str = Body(description='The UUID for the template we are creating.')
+):
+    """Write the given tracker template to file"""
+
+    if not ex_files.filename_safe(tracker_uuid):
+        return {"success": False, "reason": "unsafe_filename"}
+
+    template_path = ex_files.get_path(
+        ["flexible-tracker", "templates", ex_files.with_extension(tracker_uuid, 'json')],
+        user_file=True)
+    success, reason = ex_files.write_json(template, template_path)
+    return {"success": success, "reason": reason}
+
+
+@router.delete("/template/{tracker_uuid}", dependencies=[Depends(hub_users.require_permission("analytics", "edit"))])
+async def delete_tracker_template(
+        tracker_uuid: str,
+        authorizing_user: str = Depends(hub_users.require_user)
+):
+    """Archive the specified tracker template. Its data is kept, and can still be downloaded by name."""
+
+    if not hub_datasets.archive_tracker_template(tracker_uuid, authorizing_user):
+        return {"success": False, "reason": "unknown_template"}
+    return {"success": True}
+
+
+@router.get("/template/{template_uuid}")
+async def get_tracker_template(template_uuid: str):
+    """Load the requested tracker template and return it as a dictionary."""
+
+    template_path = ex_files.get_path(["flexible-tracker", "templates", ex_files.with_extension(template_uuid, "json")], user_file=True)
+    template = ex_files.load_json(template_path)
+    if template is None:
+        success = False
+    else:
+        success = True
+
+    return {"success": success, "template": template}
+
+
+@router.get("/templates/list")
+async def get_available_tracker_templates():
+    """Send a list of all the available templates for the given tracker group (usually flexible-tracker)."""
+
+    template_list = []
+    template_path = ex_files.get_path(["flexible-tracker", "templates"], user_file=True)
+    for file in os.listdir(template_path):
+        if file.lower().endswith(".json"):
+            file_path = ex_files.get_path(["flexible-tracker", "templates", file], user_file=True)
+            template = ex_files.load_json(file_path)
+            template_list.append({"name": template["name"], "uuid": template["uuid"]})
+
+    return template_list

@@ -117,8 +117,6 @@ function calculateButtonRows (buttons) {
 function buttonTouched (button, name) {
   // Respond to the touch of a button by changing color and logging the vote
 
-  setActive()
-
   const cards = button.querySelectorAll('.card')
   for (const card of cards) {
     card.classList.remove('card-inactive')
@@ -145,14 +143,6 @@ function logVote (name, numVotes) {
   clearTimeout(touchBlocker)
   blockTouches = true
   touchBlocker = setTimeout(function () { blockTouches = false }, touchCooldown * 1000)
-}
-
-function setActive () {
-  exCommon.config.currentInteraction = true
-  const reset = function () {
-    exCommon.config.currentInteraction = false
-  }
-  setTimeout(reset, 10000)
 }
 
 function checkConnection () {
@@ -193,7 +183,7 @@ function loadDefinition (definition) {
   // If there are votes left for the old survey, make sure they are recorded
   sendData()
 
-  configurationName = definition.name
+  currentDefinition = definition
 
   // Clear the vote categories
   voteCounts = {}
@@ -249,18 +239,19 @@ function loadDefinition (definition) {
   // Font settings
 
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--header-font', 'header-default')
-  root.style.setProperty('--subheader-font', 'subheader-default')
-  root.style.setProperty('--footer-font', 'footer-default')
-  root.style.setProperty('--subfooter-font', 'subfooter-default')
-  root.style.setProperty('--button-font', 'button-default')
+  root.style.setProperty('--header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--subheader-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--footer-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--subfooter-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--button-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--header-font-axes', '"wght" 700')
+  root.style.setProperty('--subheader-font-axes', '"wght" 400')
+  root.style.setProperty('--footer-font-axes', '"wght" 700')
+  root.style.setProperty('--subfooter-font-axes', '"wght" 400')
+  root.style.setProperty('--button-font-axes', '"wght" 700')
 
   // Then, apply the definition settings
-  for (const key of Object.keys(definition.style.font)) {
-    const font = new FontFace(key, 'url(' + encodeURI(definition.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  }
+  exCommon.configureFonts(definition?.style?.font)
 
   // Text size settings
 
@@ -336,26 +327,13 @@ function sendData () {
     return
   }
 
-  const requestDict = {
-    data: resultDict
-  }
-
-  // Submit the data to Hub or the helper, depending on if we're standalone
-  if (exCommon.config.standalone === true) {
-    exCommon.makeHelperRequest(
-      {
-        method: 'POST',
-        endpoint: '/data/' + configurationName + '/append',
-        params: requestDict
-      })
-  } else {
-    exCommon.makeServerRequest(
-      {
-        method: 'POST',
-        endpoint: '/data/' + configurationName + '/append',
-        params: requestDict
-      })
-  }
+  // Submit the data to Hub or the helper, depending on if we're standalone. With Hub, say where the kiosk is,
+  // if it's set to a location, so the votes are tagged with the program running there, or that ended a few
+  // minutes before: visitors often vote as they leave.
+  exCommon.sendKioskData('voting_kiosk', currentDefinition, resultDict, {
+    location: currentDefinition?.behavior?.location,
+    minutesAfterProgram: currentDefinition?.behavior?.minutes_after_program ?? 5
+  })
 }
 
 function showSuccessMessage () {
@@ -399,6 +377,7 @@ document.addEventListener('wheel', function (e) {
   }
 }, { passive: false })
 
+exCommon.trackInteractions()
 exCommon.configureApp({
   name: 'voting_kiosk',
   debug: true,
@@ -409,8 +388,7 @@ exCommon.configureApp({
 
 let badConnection = false
 
-let configurationName = 'default'
-const currentDefintion = ''
+let currentDefinition = { name: 'default' }
 let voteCounts = {}
 let recordingInterval = 60 // Send votes every this many minutes
 let voteCounter = setInterval(sendData, recordingInterval * 1000)

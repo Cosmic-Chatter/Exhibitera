@@ -6,7 +6,6 @@ import exConfig from './config.js'
 
 const exhibiteraAppIdDisplayNames = {
   dmx_control: 'DMX Control',
-  external: '3rd Party App', // For apps using the Core API
   image_compare: 'Image Compare',
   infostation: 'InfoStation',
   media_browser: 'Media Browser',
@@ -16,12 +15,28 @@ const exhibiteraAppIdDisplayNames = {
   projector: 'Projector',
   static_component: 'Static Component',
   survey_kiosk: 'Survey Kiosk',
+  third_party: '3rd Party App', // For apps using the Core API
   timelapse_viewer: 'Timelapse Viewer',
   timeline_explorer: 'Timeline Explorer',
   voting_kiosk: 'Voting Kiosk',
   wol_only: 'Wake on LAN',
   word_cloud_input: 'Word Cloud Input',
   word_cloud_viewer: 'Word Cloud Viewer'
+}
+
+// What Apps does when one of a component's permissions hasn't been set, as on a new component
+export const componentPermissionDefaults = {
+  audio: false, // Media Player starts muted
+  refresh: true,
+  restart: true,
+  shutdown: false,
+  sleep: false
+}
+
+export function withPermissionDefaults (permissions) {
+  // Return the given permissions, with the default for any that aren't set
+
+  return { ...componentPermissionDefaults, ...(permissions ?? {}) }
 }
 
 export function makeRequest (opt) {
@@ -42,23 +57,35 @@ export function makeRequest (opt) {
     } else {
       xhr.open(opt.method, path, true)
     }
+    for (const [name, value] of Object.entries(opt?.headers ?? {})) {
+      xhr.setRequestHeader(name, value)
+    }
 
+    // Every outcome must resolve or reject, so callers can retry or report the failure
     xhr.onload = function () {
       if (xhr.status >= 200 && xhr.status < 300) {
         if (opt?.rawResponse ?? false) {
           resolve(xhr.responseText)
-        } else {
+          return
+        }
+        try {
           resolve(JSON.parse(xhr.responseText))
+        } catch {
+          reject(new Error(`Response to ${opt.method} ${path} is not JSON`))
         }
       } else {
         console.log('Submitted data: ', opt.params)
-        console.log('Response: ', JSON.parse(xhr.response))
+        console.log('Response: ', xhr.response)
         reject(new Error(`Unable to complete ${opt.method} to ${path} with the above data`))
       }
     }
     xhr.onerror = function () {
       console.log('Submitted data: ', opt.params)
-      reject(new Error(`Unable to complete ${opt.method} to ${opt.url + opt.endpoint} with the above data`))
+      reject(new Error(`Unable to complete ${opt.method} to ${path} with the above data`))
+    }
+    // Browsers don't call onerror for a timeout
+    xhr.ontimeout = function () {
+      reject(new Error(`${opt.method} to ${path} timed out after ${xhr.timeout} ms`))
     }
     let paramText = null
     if (opt.params != null) {
@@ -76,31 +103,16 @@ export function appNameToDisplayName (appName) {
 }
 
 export function uuid () {
-  // Generate a new UUID v4 without using the crypto library (we may not be in HTTPS).
+  // Generate a new UUID v4.
+  // crypto.randomUUID() needs HTTPS, which we may not have, but crypto.getRandomValues() works everywhere.
   // Format: 8-4-4-4-12
 
-  const chars = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z']
-  let result = ''
-  for (let i = 0; i < 8; i++) {
-    result += chars[Math.floor(Math.random() * 36)]
-  }
-  result += '-'
-  for (let i = 0; i < 4; i++) {
-    result += chars[Math.floor(Math.random() * 36)]
-  }
-  result += '-'
-  for (let i = 0; i < 4; i++) {
-    result += chars[Math.floor(Math.random() * 36)]
-  }
-  result += '-'
-  for (let i = 0; i < 4; i++) {
-    result += chars[Math.floor(Math.random() * 36)]
-  }
-  result += '-'
-  for (let i = 0; i < 12; i++) {
-    result += chars[Math.floor(Math.random() * 36)]
-  }
-  return result
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40 // Version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80 // Variant 1
+
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
 export function showModal (modal) {
@@ -181,7 +193,8 @@ export function formatDateTimeDifference (dt1, dt2) {
 export function formatSemanticVersion (obj) {
   // Take an object representing a semantic version and format it as a string
 
-  return (String(obj?.major) ?? '?') + '.' + (String(obj?.minor) ?? '?') + '.' + (String(obj?.patch) ?? '?')
+  // A missing part is shown as ?
+  return [obj?.major, obj?.minor, obj?.patch].map((part) => String(part ?? '?')).join('.')
 }
 
 export function semanticVersionLessThan (inputVer, referenceVer) {
@@ -243,11 +256,15 @@ export function getObjectProperty (obj, keys) {
   }, obj)
 }
 
-export function sortAlphabetically (array) {
+export function sortAlphabetically (array, property = null) {
   // Sort the given array alphabetically
 
-  return array.sort((a, b) => {
+  return [...array].sort((a, b) => {
     try {
+      if (property) {
+        a = a[property]
+        b = b[property]
+      }
       return a.toLowerCase().localeCompare(b.toLowerCase())
     } catch {
       return 0
@@ -255,15 +272,16 @@ export function sortAlphabetically (array) {
   })
 }
 
-export function getDefinitionThumbnail (helperAddress, uuid) {
+export function getDefinitionThumbnail (helperAddress, uuid, api) {
   // Return a DOM element for the definition thumbnail.
   // The element will be a div containing an img that may convert to a video
+  // `api` is the API prefix of the component at helperAddress, such as from component.getHelperAPI()
 
   const div = document.createElement('div')
 
   const thumbUrl =
     helperAddress +
-    exConfig.api +
+    api +
     '/definitions/' +
     uuid +
     '/thumbnail?' +

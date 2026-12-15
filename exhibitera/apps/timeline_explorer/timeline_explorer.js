@@ -1,6 +1,5 @@
-/* global showdown textFit */
+/* global textFit */
 
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
@@ -50,16 +49,17 @@ function loadDefinition (def) {
   // Font
 
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--Header-font', 'Header-default')
-  root.style.setProperty('--Title-font', 'Title-default')
-  root.style.setProperty('--Time-font', 'Time-default')
-  root.style.setProperty('--Body-font', 'Body-default')
+  root.style.setProperty('--Header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Title-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Time-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Body-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Header-font-axes', '"wght" 700')
+  root.style.setProperty('--Title-font-axes', '"wght" 700')
+  root.style.setProperty('--Time-font-axes', '"wght" 400')
+  root.style.setProperty('--Body-font-axes', '"wght" 400')
+
   // Then, apply the definition settings
-  Object.keys(def.style.font).forEach((key) => {
-    const font = new FontFace(key, 'url(' + encodeURI(def.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  })
+  exCommon.configureFonts(def?.style?.font)
 
   // Text size settings
 
@@ -77,7 +77,16 @@ function loadDefinition (def) {
   const langs = Object.keys(def.languages)
   if (langs.length === 0) return
 
-  exCommon.createLanguageSwitcher(def, localize)
+  if (def.hardware_control_enabled) {
+    exCommon.enableHardwareControl({
+      language: localize,
+      size: adjustFontSize
+    })
+    root.style.setProperty('--footer-height', '0px')
+  } else {
+    exCommon.createLanguageSwitcher(def, localize)
+    root.style.setProperty('--footer-height', 'calc(5 * var(--base-unit))')
+  }
 
   // Find the default language
   defaultLang = def.language_order[0]
@@ -93,10 +102,11 @@ function loadDefinition (def) {
     setAttractor('', '')
   }
 
+  // Start the inactivity timer first, so a problem showing the timeline can't stop it
+  resetInactivityTimer()
   localize(defaultLang)
   // Send a thumbnail to the helper
   setTimeout(() => exCommon.saveScreenshotAsThumbnail(def.uuid + '.png'), 100)
-  resetInactivityTimer()
 }
 
 function adjustFontSize (increment) {
@@ -128,17 +138,21 @@ function localize (lang) {
   document.getElementById('timelineContainer').innerHTML = ''
 
   for (const itemUUID of definition.content_order) {
+    // Skip any item that's listed but no longer in the content
+    if (definition.content?.[itemUUID] == null) continue
     createTimelineEntry(itemUUID, lang)
   }
 
-  const headerText = exMarkdown.formatText(definition?.languages?.[lang]?.header_text ?? '', { string: true, removeParagraph: true })
-
-  header.innerHTML = headerText
-  if (headerText !== '') {
-    root.style.setProperty('--header-height', '7.5vmax')
-    textFit(header)
+  header.innerHTML = exMarkdown.formatText(definition?.languages?.[lang]?.header_text ?? '', { string: true, removeParagraph: true })
+  if (header.innerHTML !== '') {
+    root.style.setProperty('--header-height', 'calc(7.5 * var(--base-unit))')
+    try {
+      textFit(header, { maxFontSize: 1000 })
+    } catch {
+      // The header has no size, such as when the window is minimized, so leave the text at its usual size
+    }
   } else {
-    root.style.setProperty('--header-height', '0vmax')
+    root.style.setProperty('--header-height', '0px')
   }
 }
 
@@ -207,7 +221,7 @@ function createTimelineEntry (itemUUID, langCode) {
       } else {
         thumbRes = Math.round(width * 0.5)
       }
-      image.src = exCommon.config.helperAddress + exConfig.api + '/files/' + item.filename + '/thumbnail/' + String(thumbRes)
+      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.filename + '/thumbnail/' + String(thumbRes)
       mediaCol.appendChild(image)
     } else if (mimetype === 'video') {
       const video = document.createElement('video')
@@ -284,7 +298,6 @@ function resetInactivityTimer () {
 
   clearTimeout(attractorTimer)
   attractorTimer = setTimeout(showAttractor, inactivityTimeout * 1000) // sec -> ms
-  exCommon.config.currentInteraction = true
 }
 
 function hideAttractor () {
@@ -299,6 +312,8 @@ function hideAttractor () {
 function showAttractor () {
   // Show the attractor and reset the timeline.
 
+  exCommon.endInteraction()
+
   if (attractorAvailable) {
     document.getElementById('attractorVideo').play()
     document.getElementById('attractorOverlay').style.display = 'block'
@@ -307,8 +322,6 @@ function showAttractor () {
   }
   adjustFontSize(-100)
   localize(defaultLang)
-
-  exCommon.config.currentInteraction = false
 }
 
 // Add event listeners
@@ -322,9 +335,120 @@ document.getElementById('fontSizeIncreaseButton').addEventListener('click', () =
   adjustFontSize(0.1)
 })
 
+exCommon.trackInteractions()
 document.getElementById('attractorOverlay').addEventListener('click', hideAttractor)
 document.addEventListener('touchstart', resetInactivityTimer)
 document.addEventListener('click', resetInactivityTimer)
+
+// Keyboard navigation
+const timelinePane = document.getElementById('timeline-pane')
+const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false }
+
+let isScrolling = false
+let targetX = 0
+let targetY = 0
+
+// Sync targets if the user manually swipes the touchscreen
+timelinePane.addEventListener('scroll', () => {
+  if (!isScrolling) {
+    targetX = timelinePane.scrollLeft
+    targetY = timelinePane.scrollTop
+  }
+}, { passive: true })
+
+// Interrupt keyboard scroll if user touches the screen
+function interruptScroll () {
+  Object.keys(keys).forEach((k) => { keys[k] = false })
+  isScrolling = false // Instantly kill the animation loop
+
+  // Sync the target coordinates to the exact pixel the user touched
+  targetX = timelinePane.scrollLeft
+  targetY = timelinePane.scrollTop
+}
+
+timelinePane.addEventListener('touchstart', interruptScroll, { passive: true })
+timelinePane.addEventListener('wheel', interruptScroll, { passive: true })
+
+function updateScrollTarget () {
+  const speed = Math.max(window.innerWidth, window.innerHeight) * 0.02
+  let isInputActive = false
+
+  // Determine current orientation to match your CSS media queries
+  const isLandscape = window.innerWidth > window.innerHeight
+
+  if (isLandscape) {
+    // Landscape: Only allow horizontal scrolling
+    if (keys.ArrowLeft) { targetX -= speed; isInputActive = true }
+    if (keys.ArrowRight) { targetX += speed; isInputActive = true }
+  } else {
+    // Portrait: Only allow vertical scrolling
+    if (keys.ArrowUp) { targetY -= speed; isInputActive = true }
+    if (keys.ArrowDown) { targetY += speed; isInputActive = true }
+  }
+
+  // Clamp the target to scroll boundaries to prevent rubber-banding at the edges
+  const maxX = timelinePane.scrollWidth - timelinePane.clientWidth
+  const maxY = timelinePane.scrollHeight - timelinePane.clientHeight
+  targetX = Math.max(0, Math.min(targetX, maxX))
+  targetY = Math.max(0, Math.min(targetY, maxY))
+
+  return isInputActive
+}
+
+function scrollRenderLoop () {
+  if (!isScrolling) return
+
+  const isInputActive = updateScrollTarget()
+
+  const currentX = timelinePane.scrollLeft
+  const currentY = timelinePane.scrollTop
+
+  // The "glide" factor. Lower = smoother/floatier. Higher = snappier.
+  const ease = 0.15
+  const diffX = targetX - currentX
+  const diffY = targetY - currentY
+
+  // If we are close enough to the target and keys are released, snap to end the loop
+  if (Math.abs(diffX) < 1 && Math.abs(diffY) < 1 && !isInputActive) {
+    timelinePane.scrollTo({ left: targetX, top: targetY, behavior: 'auto' })
+    isScrolling = false
+    return
+  }
+
+  // Lerp equation: calculate the next frame's position
+  const nextX = currentX + (diffX * ease)
+  const nextY = currentY + (diffY * ease)
+
+  timelinePane.scrollTo({ left: nextX, top: nextY, behavior: 'auto' })
+  requestAnimationFrame(scrollRenderLoop)
+}
+
+document.addEventListener('keydown', (e) => {
+  if (Object.hasOwn(keys, e.key)) {
+    e.preventDefault() // Stop native jagged scroll
+    keys[e.key] = true
+
+    if (!isScrolling) {
+      isScrolling = true
+      // Sync target to current position before starting to prevent jumping
+      targetX = timelinePane.scrollLeft
+      targetY = timelinePane.scrollTop
+      requestAnimationFrame(scrollRenderLoop)
+    }
+    resetInactivityTimer()
+  }
+})
+
+document.addEventListener('keyup', (e) => {
+  if (Object.hasOwn(keys, e.key)) {
+    keys[e.key] = false
+  }
+})
+
+// Stop scrolling if the window loses focus
+window.addEventListener('blur', () => {
+  Object.keys(keys).forEach((k) => { keys[k] = false })
+})
 
 // Attractor
 let attractorAvailable = false
@@ -341,8 +465,6 @@ exCommon.configureApp({
   loadDefinition,
   parseUpdate: updateFunc
 })
-
-const currentDefintion = ''
 
 adjustFontSize(-100) // Make sure the font modifier is at 1 to start
 hideAttractor()

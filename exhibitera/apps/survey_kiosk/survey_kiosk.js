@@ -1,6 +1,5 @@
 /* global textFit */
 
-import exConfig from '../../common/config.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
@@ -184,7 +183,7 @@ function buildLayoutVote (index) {
 
   if (thisItem.type === 'multiple_vote') {
     const nextButton = document.createElement('button')
-    nextButton.innerHTML = currentDefinition.languages?.[currentLang]?.items?.[uuid]?.next_button?.text ?? 'Next'
+    nextButton.textContent = currentDefinition.languages?.[currentLang]?.items?.[uuid]?.next_button?.text ?? 'Next'
     nextButton.classList = 'btn noselect next-button disabled'
     nextButton.style.opacity = 0
     nextButton.addEventListener('click', () => {
@@ -217,7 +216,7 @@ function buildLayoutText (index) {
 
   if ((item?.end_screen ?? false) === false) {
     const nextButton = document.createElement('button')
-    nextButton.innerHTML = currentDefinition.languages?.[currentLang]?.items?.[uuid]?.next_button?.text || 'Next' // Convert empty string '' to 'Next' too
+    nextButton.textContent = currentDefinition.languages?.[currentLang]?.items?.[uuid]?.next_button?.text || 'Next' // Convert empty string '' to 'Next' too
     nextButton.classList = 'btn noselect next-button'
     nextButton.addEventListener('click', () => {
       nextButtonTouched(index)
@@ -257,7 +256,7 @@ function getIcon (name) {
     // Get a thumbnail for performance reasons. Assume the icon will never be
     // more than half the width of the display.
     const width = Math.round(window.innerWidth * window.devicePixelRatio / 2)
-    return exConfig.api + '/files/' + name + '/thumbnail/' + String(width)
+    return exCommon.config.api + '/files/' + name + '/thumbnail/' + String(width)
   }
 }
 
@@ -286,8 +285,6 @@ function buttonTouched (button, name, index) {
   // `button` is the DOM element of the touched button
   // `name` is the name of the data column
   // `index` is the index of the current question
-
-  setActive()
 
   const uuid = currentDefinition.item_order[index]
   const lastItem = index === currentDefinition.item_order.length - 1
@@ -325,8 +322,6 @@ function buttonTouched (button, name, index) {
 function nextButtonTouched (index) {
   // Handle a next button being touched
 
-  setActive()
-
   const uuid = currentDefinition.item_order[index]
   const lastItem = index === currentDefinition.item_order.length - 1
   const thisItem = currentDefinition.items[uuid]
@@ -348,14 +343,6 @@ function nextButtonTouched (index) {
     restartSession()
   }
   console.log(response)
-}
-
-function setActive () {
-  exCommon.config.currentInteraction = true
-  const reset = function () {
-    exCommon.config.currentInteraction = false
-  }
-  setTimeout(reset, 10000)
 }
 
 function checkConnection () {
@@ -394,32 +381,12 @@ function loadDefinition (definition) {
   // Clean up the old survey, then create the new one.
 
   currentDefinition = definition
-  configurationName = definition.name
 
   response = {}
 
   // Parse the settings and make the appropriate changes
 
   inactivityTimeout = parseFloat(definition?.behavior?.inactivity_timeout ?? 10) * 1000
-
-  // Text settings
-  for (const item of ['success_message']) {
-    const text = definition?.text?.[item] ?? ''
-    const col = document.getElementById(item + 'Col')
-    const el = document.getElementById(item)
-    if (text !== '') {
-      if (item !== 'success_message') {
-        col.style.display = 'block'
-        el.innerHTML = exMarkdown.formatText(text, { removeParagraph: true, string: true })
-      } else {
-        document.getElementById('successMessageBody').innerHTML = exMarkdown.formatText(text, { removeParagraph: true, string: true })
-      }
-    } else {
-      if (item !== 'success_message') {
-        col.style.display = 'none'
-      }
-    }
-  }
 
   // Color settings
   const root = document.querySelector(':root')
@@ -454,21 +421,27 @@ function loadDefinition (definition) {
   if ('item_background' in definition.style) {
     exCommon.setELementBackground(definition.style.item_background, document.getElementById('itemPane'), '#2f3e4f')
   }
+  // The "Are you still working?" popup has the same background as the questions
+  exCommon.setELementBackground(definition?.style?.item_background ?? { mode: 'color', color: '#2f3e4f' },
+    document.querySelector('#inactivityModal .modal-content'), '#2f3e4f')
 
   // Font settings
 
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--header-font', 'header-default')
-  root.style.setProperty('--body-font', 'body-default')
-  root.style.setProperty('--button-font', 'button-default')
-  root.style.setProperty('--next-font', 'next-default')
+  root.style.setProperty('--header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--body-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--button-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--next-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--restart-font', 'var(--font-stack-sans)')
+
+  root.style.setProperty('--header-font-axes', '"wght" 700')
+  root.style.setProperty('--body-font-axes', '"wght" 400')
+  root.style.setProperty('--button-font-axes', '"wght" 400')
+  root.style.setProperty('--next-font-axes', '"wght" 400')
+  root.style.setProperty('--restart-font-axes', '"wght" 400')
 
   // Then, apply the definition settings
-  for (const key of Object.keys(definition.style.font)) {
-    const font = new FontFace(key, 'url(' + encodeURI(definition.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  }
+  exCommon.configureFonts(definition?.style?.font)
 
   // Text size settings
 
@@ -524,6 +497,15 @@ function localize (lang) {
 
   currentLang = lang
   exCommon.configureLanguage(lang)
+
+  // The restart button and the "Are you still working?" popup. Text that isn't set is in English.
+  const text = currentDefinition?.languages?.[lang]?.interface ?? {}
+  const textOr = (key, english) => (text[key] ?? '').trim() || english
+  document.getElementById('restartButton').textContent = textOr('restart', 'Start over')
+  document.getElementById('inactivityRestartButton').textContent = textOr('restart', 'Start over')
+  document.getElementById('inactivityHeader').textContent = textOr('still_working', 'Are you still working?')
+  document.getElementById('inactivityContinueButton').textContent = textOr('keep_working', 'Keep working')
+
   buildLayout(currentIndex)
 }
 
@@ -549,24 +531,16 @@ function sendData () {
   const dateStr = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1)
   response.Date = dateStr
 
-  const requestDict = {
-    method: 'POST',
-    endpoint: '/data/' + configurationName + '/append',
-    params: { data: response }
-  }
-
-  // Submit the data to Hub or the helper, depending on if we're standalone
-  if (exCommon.config.standalone === true) {
-    exCommon.makeHelperRequest(requestDict)
-      .then(() => {
-        response = {}
-      })
-  } else {
-    exCommon.makeServerRequest(requestDict)
-      .then(() => {
-        response = {}
-      })
-  }
+  // Submit the data to Hub or the helper, depending on if we're standalone. With Hub, say where the kiosk is,
+  // if it's set to a location, so the response is tagged with the program running there, or that ended a few
+  // minutes before: visitors often respond as they leave.
+  exCommon.sendKioskData('survey_kiosk', currentDefinition, response, {
+    location: currentDefinition?.behavior?.location,
+    minutesAfterProgram: currentDefinition?.behavior?.minutes_after_program ?? 5
+  })
+    .then(() => {
+      response = {}
+    })
 }
 
 function restartSession () {
@@ -608,6 +582,7 @@ document.addEventListener('wheel', function (e) {
   }
 }, { passive: false })
 
+exCommon.trackInteractions()
 exCommon.configureApp({
   name: 'survey_kiosk',
   debug: true,
@@ -626,8 +601,7 @@ let inactivityTimeout = 10000 // ms
 let restartTimer = null
 const restartTimeout = 5000 // ms
 
-let configurationName = 'default'
-let currentDefinition = {}
+let currentDefinition = { name: 'default' }
 let currentLang = ''
 let currentIndex = 0
 let response = {}

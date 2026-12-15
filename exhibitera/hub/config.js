@@ -1,14 +1,17 @@
 export default {
+  api: '/internal', // The API that Hub's own pages use to talk to Hub
   availableExhibits: [], // An array of strings
   componentGroups: [],
   componentInfoModalStatusMessageTimer: 0, // Holds setTimeout() reference
   currentExhibit: '',
   notifications: { hub: {} },
+  programs: [],
+  programsLastUpdateDate: 0,
   exhibitComponents: [],
   groups: [],
   groupLastUpdateDate: 0,
   issueList: [],
-  MAINTANANCE_STATUS: {
+  MAINTENANCE_STATUS: {
     'On floor, working': { name: 'On floor, working', value: 1, colorClass: 'btn-success' },
     'Off floor, working': { name: 'Off floor, working', value: 2, colorClass: 'btn-info' },
     'Off floor, not working': { name: 'Off floor, not working', value: 3, colorClass: 'btn-warning' },

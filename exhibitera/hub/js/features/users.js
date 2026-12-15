@@ -4,6 +4,34 @@ import * as exUtilities from '../../../common/utilities.js'
 import exConfig from '../../config.js'
 import * as exTools from '../tools.js'
 
+import { ModalController } from './modal_controller.js'
+
+// Modal for creating or editing a user account
+const editUserModal = new ModalController({
+  id: 'editUserModal',
+  defaultFields: [
+    { id: 'editUserUsernameInput', value: '' },
+    { id: 'editUserDisplayNameInput', value: '' },
+    { id: 'editUserPassword1Input', value: '' },
+    { id: 'editUserPassword2Input', value: '' },
+    { id: 'editUserPermissionAnalytics', value: 'none' },
+    { id: 'editUserPermissionExhibits', value: 'none' },
+    { id: 'editUserPermissionMaintenance', value: 'none' },
+    { id: 'editUserPermissionPrograms', value: 'none' },
+    { id: 'editUserPermissionSchedule', value: 'none' },
+    { id: 'editUserPermissionSettings', value: 'none' },
+    { id: 'editUserPermissionUsers', value: 'none' },
+    { id: 'editUserPermissionGroups', value: 'none' }
+  ],
+  warningIDs: [
+    'editUserBlankUsername',
+    'editUserBlankDisplayname',
+    'editUserPasswordMismatch',
+    'editUserBlankPassword',
+    'editUserUsernameExists'
+  ]
+})
+
 export function checkUserPermission (action, neededLevel, group = null) {
   // Return true if the user's permissions allow this action and false if they do not.
 
@@ -72,6 +100,8 @@ export function checkUserPreference (pref) {
       return prefs?.sort_order ?? 'status'
     case 'status_mode':
       return prefs?.status_mode ?? 'realtime'
+    case 'time_format':
+      return prefs?.time_format ?? 'auto'
     default:
       console.log('checkUserPreference: error: unknown preference:', pref)
   }
@@ -81,6 +111,7 @@ export function showUserPreferenceModal () {
   // Configure and display the modal for editing user preferences
 
   document.getElementById('userPreferencesModalAppearanceSelect').value = checkUserPreference('appearance')
+  document.getElementById('userPreferencesModalTimeFormatSelect').value = checkUserPreference('time_format')
 
   exUtilities.showModal('#userPreferencesModal')
 }
@@ -89,7 +120,8 @@ export function submitUserPreferencesFromModal () {
   // Collect details from the modal to update the user preferences
 
   const prefs = {
-    appearance: document.getElementById('userPreferencesModalAppearanceSelect').value
+    appearance: document.getElementById('userPreferencesModalAppearanceSelect').value,
+    time_format: document.getElementById('userPreferencesModalTimeFormatSelect').value
   }
   updateUserPreferences(prefs)
     .then(configureUserPreferences)
@@ -99,6 +131,8 @@ export function submitUserPreferencesFromModal () {
 export function showEditUserModal (user = null) {
   // Show the modal for creating a new user account.
 
+  editUserModal.reset()
+
   if (user == null) {
     // We are creating a new user.
     configureEditUserModalForNewUser()
@@ -107,34 +141,30 @@ export function showEditUserModal (user = null) {
     configureEditUserModalForExistingUser(user)
   }
 
-  document.getElementById('editUserBlankUsername').style.display = 'none'
-  document.getElementById('editUserBlankDisplayname').style.display = 'none'
-  document.getElementById('editUserPasswordMismatch').style.display = 'none'
-  document.getElementById('editUserBlankPassword').style.display = 'none'
-  document.getElementById('editUserUsernameExists').style.display = 'none'
+  // A user who may only view users sees the account without being able to change it
+  const allowEdit = exTools.checkPermission('users', 'edit')
+  if (!allowEdit) editUserModal.setTitle('View user')
+  for (const el of document.querySelectorAll('#editUserModal .editUserField, #editUserModal .editUserGroupSelect')) {
+    el.disabled = !allowEdit
+  }
+  for (const id of ['editUserPassword1Input', 'editUserPassword2Input']) {
+    document.getElementById(id).style.display = allowEdit ? '' : 'none'
+    document.querySelector(`label[for="${id}"]`).style.display = allowEdit ? '' : 'none'
+  }
+  document.getElementById('editUserDeleteButton').style.display = allowEdit ? '' : 'none'
 
   document.getElementById('editUserSubmitButton').style.display = 'none'
-  exUtilities.showModal('#editUserModal')
+  editUserModal.show()
 }
 
 function configureEditUserModalForNewUser () {
   // Set up the editUser modal for a new user.
 
-  document.getElementById('editUserModal').dataset.uuid = ''
-  document.getElementById('editUserModalTitle').innerText = 'Create a user'
+  editUserModal.setData('uuid', '')
+  editUserModal.setTitle('Create user')
+
   document.getElementById('editUserSubmitButton').innerText = 'Create'
 
-  document.getElementById('editUserUsernameInput').value = ''
-  document.getElementById('editUserDisplayNameInput').value = ''
-
-  // Permissions
-  document.getElementById('editUserPermissionAnalytics').value = 'none'
-  document.getElementById('editUserPermissionExhibits').value = 'none'
-  document.getElementById('editUserPermissionMaintenance').value = 'none'
-  document.getElementById('editUserPermissionSchedule').value = 'none'
-  document.getElementById('editUserPermissionSettings').value = 'none'
-  document.getElementById('editUserPermissionUsers').value = 'none'
-  document.getElementById('editUserPermissionGroups').value = 'none'
   document.getElementById('editUserGroupsRow').style.display = 'none'
   populateEditUserGroupsRow({ edit: [], edit_content: [], view: [] })
 }
@@ -142,21 +172,24 @@ function configureEditUserModalForNewUser () {
 function configureEditUserModalForExistingUser (user) {
   // Set up the editUser modal for editing an existing user.
 
-  document.getElementById('editUserModal').dataset.uuid = user.uuid
-  document.getElementById('editUserModalTitle').innerText = 'Edit user'
+  editUserModal.setData('uuid', user.uuid)
+  editUserModal.setTitle('Edit user')
+
   document.getElementById('editUserSubmitButton').innerText = 'Save'
 
-  document.getElementById('editUserUsernameInput').value = user.username
-  document.getElementById('editUserDisplayNameInput').value = user.display_name
+  editUserModal.populate([
+    { id: 'editUserUsernameInput', value: user.username },
+    { id: 'editUserDisplayNameInput', value: user.display_name },
+    { id: 'editUserPermissionAnalytics', value: user.permissions.analytics },
+    { id: 'editUserPermissionExhibits', value: user.permissions.exhibits },
+    { id: 'editUserPermissionMaintenance', value: user.permissions.maintenance },
+    { id: 'editUserPermissionPrograms', value: user.permissions.programs },
+    { id: 'editUserPermissionSchedule', value: user.permissions.schedule },
+    { id: 'editUserPermissionSettings', value: user.permissions.settings },
+    { id: 'editUserPermissionUsers', value: user.permissions.users }
+  ])
 
-  // Permissions
-  document.getElementById('editUserPermissionAnalytics').value = user.permissions.analytics
-  document.getElementById('editUserPermissionExhibits').value = user.permissions.exhibits
-  document.getElementById('editUserPermissionMaintenance').value = user.permissions.maintenance
-  document.getElementById('editUserPermissionSchedule').value = user.permissions.schedule
-  document.getElementById('editUserPermissionSettings').value = user.permissions.settings
-  document.getElementById('editUserPermissionUsers').value = user.permissions.users
-
+  // Component permissions
   if (user.permissions.components.edit.includes('__all')) {
     document.getElementById('editUserPermissionGroups').value = 'edit'
     document.getElementById('editUserGroupsRow').style.display = 'none'
@@ -192,7 +225,7 @@ function populateEditUserGroupsRow (permissions) {
 
     const label = document.createElement('label')
     label.classList = 'form-label fst-italic'
-    label.innerHTML = group.name
+    label.textContent = group.name
     col.appendChild(label)
 
     const select = document.createElement('select')
@@ -244,7 +277,7 @@ export function updateUserPreferences (preferences) {
 export function submitChangeFromEditUserModal () {
   // Collect the necessary details and submit a new or edited user.
 
-  const uuid = document.getElementById('editUserModal').dataset.uuid
+  const uuid = editUserModal.getData('uuid')
 
   const details = {
     username: document.getElementById('editUserUsernameInput').value.trim(),
@@ -253,6 +286,7 @@ export function submitChangeFromEditUserModal () {
       analytics: document.getElementById('editUserPermissionAnalytics').value,
       exhibits: document.getElementById('editUserPermissionExhibits').value,
       maintenance: document.getElementById('editUserPermissionMaintenance').value,
+      programs: document.getElementById('editUserPermissionPrograms').value,
       schedule: document.getElementById('editUserPermissionSchedule').value,
       settings: document.getElementById('editUserPermissionSettings').value,
       users: document.getElementById('editUserPermissionUsers').value
@@ -284,36 +318,31 @@ export function submitChangeFromEditUserModal () {
   }
 
   if (details.username === '') {
-    document.getElementById('editUserBlankUsername').style.display = 'block'
+    editUserModal.showWarning('editUserBlankUsername')
     return
-  } else {
-    document.getElementById('editUserBlankUsername').style.display = 'none'
-  }
+  } else editUserModal.hideWarning('editUserBlankUsername')
+
   if (details.display_name === '') {
-    document.getElementById('editUserBlankDisplayname').style.display = 'block'
+    editUserModal.showWarning('editUserBlankDisplayname')
     return
-  } else {
-    document.getElementById('editUserBlankDisplayname').style.display = 'none'
-  }
+  } else editUserModal.hideWarning('editUserBlankDisplayname')
+
   const password1 = document.getElementById('editUserPassword1Input').value
   const password2 = document.getElementById('editUserPassword2Input').value
 
   if (password1 !== password2) {
-    document.getElementById('editUserPasswordMismatch').style.display = 'block'
+    editUserModal.showWarning('editUserPasswordMismatch')
     return
-  } else {
-    document.getElementById('editUserPasswordMismatch').style.display = 'none'
-  }
+  } else editUserModal.hideWarning('editUserPasswordMismatch')
 
   if (uuid === '') {
     // Creating a new user
 
     if (password1 === '') {
-      document.getElementById('editUserBlankPassword').style.display = 'block'
+      editUserModal.showWarning('editUserBlankPassword')
       return
-    } else {
-      document.getElementById('editUserBlankPassword').style.display = 'none'
-    }
+    } else editUserModal.hideWarning('editUserBlankPassword')
+
     details.password = password1
     exTools.makeServerRequest({
       method: 'POST',
@@ -322,9 +351,9 @@ export function submitChangeFromEditUserModal () {
     })
       .then((response) => {
         if (response.success === false && response.reason === 'username_taken') {
-          document.getElementById('editUserUsernameExists').style.display = 'block'
+          editUserModal.showWarning('editUserUsernameExists')
         } else if (response.success === true) {
-          exUtilities.hideModal('#editUserModal')
+          editUserModal.hide()
           populateUsers()
         }
       })
@@ -340,11 +369,10 @@ export function submitChangeFromEditUserModal () {
       params: details
     })
       .then((response) => {
-        console.log(response)
         if (response.success === false && response.reason === 'username_taken') {
-          document.getElementById('editUserUsernameExists').style.display = 'block'
+          editUserModal.showWarning('editUserUsernameExists')
         } else if (response.success === true) {
-          exUtilities.hideModal('#editUserModal')
+          editUserModal.hide()
           populateUsers()
         }
       })
@@ -361,13 +389,8 @@ export function populateUsers () {
     method: 'POST',
     endpoint: '/users/list'
   }).then((response) => {
-    const sortedUsers = response.users.sort((a, b) => {
-      const aName = a.display_name.toLowerCase()
-      const bName = b.display_name.toLowerCase()
-      if (aName > bName) return 1
-      if (bName > aName) return -1
-      return 0
-    })
+    if (response.success !== true) return
+    const sortedUsers = exUtilities.sortAlphabetically(response.users, 'display_name')
 
     for (const user of sortedUsers) {
       const col = document.createElement('div')
@@ -376,7 +399,7 @@ export function populateUsers () {
 
       const button = document.createElement('button')
       button.classList = 'btn btn-secondary w-100 h-100'
-      button.innerHTML = user.display_name
+      button.textContent = user.display_name
       button.addEventListener('click', () => {
         showEditUserModal(user)
       })
@@ -387,9 +410,6 @@ export function populateUsers () {
 
 export function loginFromDropdown () {
   // Collect the username and password and attempt to log in the user.
-
-  // Clear existing login token
-  document.cookie = 'authToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC;'
 
   const username = document.getElementById('loginDropdownUsername').value.trim().toLowerCase()
   const password = document.getElementById('loginDropdownPassword').value
@@ -413,20 +433,7 @@ export function loginFromDropdown () {
 }
 
 export function authenticateUser () {
-  // If authToken exists in the cookie, use it to log in
-
-  let token = ''
-  for (let item of document.cookie.split(';')) {
-    item = item.trim()
-    if (item.startsWith('authToken="')) {
-      token = item.slice(11, -1)
-    }
-  }
-
-  if (token === '') {
-    token = 'This will fail' // Token cannot be an empty string
-    configureUser({}, false)
-  }
+  // Log in with the login cookie, if there is one. The browser sends it, since this page can't read it.
 
   return exTools.makeServerRequest({
     method: 'POST',
@@ -436,10 +443,8 @@ export function authenticateUser () {
       if (response.success === true) {
         configureUser(response.user)
       } else {
-        if (document.cookie !== '') {
-          document.cookie = 'authToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC;'
-          location.reload()
-        }
+        // Hub removes a cookie it rejects
+        configureUser({}, false)
       }
     })
     .catch((error) => {
@@ -462,6 +467,7 @@ function configureUser (userDict, login = true) {
       },
       exhibits: 'none',
       maintenance: 'none',
+      programs: 'none',
       schedule: 'none',
       settings: 'none',
       users: 'none'
@@ -475,12 +481,12 @@ function configureUser (userDict, login = true) {
     document.getElementById('userMenu').style.display = 'block'
 
     // Set the name of the account
-    document.getElementById('userMenuUserDisplayName').innerHTML = userDict.display_name
+    document.getElementById('userMenuUserDisplayName').textContent = userDict.display_name
     let initials = ''
     for (const word of userDict.display_name.split(' ')) {
       initials += word.slice(0, 1)
     }
-    document.getElementById('userMenuUserShortName').innerHTML = initials
+    document.getElementById('userMenuUserShortName').textContent = initials
 
     configureUserPreferences()
   } else {
@@ -494,6 +500,8 @@ function configureUser (userDict, login = true) {
 
   if (userDict.permissions.components.edit.length > 0 || userDict.permissions.components.edit_content.length > 0 || userDict.permissions.components.view.length > 0) {
     document.getElementById('nav-components-tab').style.setProperty('display', 'block', 'important')
+    // Adding projectors, static components and Wake on LAN devices needs permission to edit settings
+    document.getElementById('showAddProjetorModalButton').closest('[class*="col-"]').style.display = exTools.checkPermission('settings', 'edit') ? '' : 'none'
     if (match === '') match = 'components'
   } else {
     document.getElementById('nav-components-tab').style.setProperty('display', 'none', 'important')
@@ -509,48 +517,50 @@ function configureUser (userDict, login = true) {
 
   if (exTools.checkPermission('exhibits', 'view')) {
     document.getElementById('nav-exhibits-tab').style.display = 'block'
-    document.getElementById('nav-exhibits-dropdown-tab').style.display = 'block'
+    configureExhibitPermissions()
     if (match === '') match = 'exhibits'
   } else {
     document.getElementById('nav-exhibits-tab').style.setProperty('display', 'none', 'important')
-    document.getElementById('nav-exhibits-dropdown-tab').style.setProperty('display', 'none', 'important')
+  }
+
+  if (exTools.checkPermission('programs', 'view')) {
+    document.getElementById('nav-programs-tab').style.display = 'block'
+    configureProgramPermissions()
+    if (match === '') match = 'programs'
+  } else {
+    document.getElementById('nav-programs-tab').style.setProperty('display', 'none', 'important')
   }
 
   if (exTools.checkPermission('maintenance', 'view')) {
     document.getElementById('nav-issues-tab').style.display = 'block'
-    document.getElementById('nav-issues-dropdown-tab').style.display = 'block'
     configureMaintenancePermissions()
     if (match === '') match = 'issues'
   } else {
     document.getElementById('nav-issues-tab').style.setProperty('display', 'none', 'important')
-    document.getElementById('nav-issues-dropdown-tab').style.setProperty('display', 'none', 'important')
   }
 
   if (exTools.checkPermission('analytics', 'view')) {
     document.getElementById('nav-analytics-tab').style.display = 'block'
-    document.getElementById('nav-analytics-dropdown-tab').style.display = 'block'
+    configureAnalyticsPermissions()
     if (match === '') match = 'analytics'
   } else {
     document.getElementById('nav-analytics-tab').style.setProperty('display', 'none', 'important')
-    document.getElementById('nav-analytics-dropdown-tab').style.setProperty('display', 'none', 'important')
   }
 
   if (exTools.checkPermission('users', 'view')) {
     document.getElementById('nav-users-tab').style.display = 'block'
-    document.getElementById('nav-users-dropdown-tab').style.display = 'block'
+    configureUserPermissions()
     if (match === '') match = 'users'
   } else {
     document.getElementById('nav-users-tab').style.setProperty('display', 'none', 'important')
-    document.getElementById('nav-users-dropdown-tab').style.setProperty('display', 'none', 'important')
   }
 
   if (exTools.checkPermission('settings', 'view')) {
     document.getElementById('nav-settings-tab').style.display = 'block'
-    document.getElementById('nav-settings-dropdown-tab').style.display = 'block'
+    configureSettingsPermissions()
     if (match === '') match = 'settings'
   } else {
     document.getElementById('nav-settings-tab').style.setProperty('display', 'none', 'important')
-    document.getElementById('nav-settings-dropdown-tab').style.setProperty('display', 'none', 'important')
   }
   if (match === '') match = 'help'
   _showTab(match)
@@ -613,7 +623,7 @@ function configureUserPreferences () {
   document.getElementById('componentsTabSettingsSizeSelect').value = checkUserPreference('components_size')
 
   // onboarding
-  for (const key of ['analytics', 'components', 'exhibitions', 'groups', 'maintenance', 'schedule', 'users']) {
+  for (const key of ['analytics', 'components', 'exhibitions', 'groups', 'maintenance', 'programs', 'schedule', 'users']) {
     const dismissed = Object.keys(exConfig.user.preferences?.onboarding ?? {})// Items in this dict have already been dismissed by the user
 
     if (!dismissed.includes(key)) {
@@ -623,10 +633,18 @@ function configureUserPreferences () {
 }
 
 export function logoutUser () {
-  // Remove the user and delete the cookie.
+  // Ask Hub to delete the login cookie and then reload.
 
-  document.cookie = 'authToken=; expires=Thu, 01 Jan 1970 00:00:00 UTC;'
-  location.reload()
+  exTools.makeServerRequest({
+    method: 'POST',
+    endpoint: '/user/logout'
+  })
+    .catch((error) => {
+      console.error('Network or server error:', error)
+    })
+    .finally(() => {
+      location.reload()
+    })
 }
 
 export function deleteUser (uuid) {
@@ -650,9 +668,11 @@ function configureSchedulePermissions () {
   if (exTools.checkPermission('schedule', 'edit')) {
     // User may edit
     document.getElementById('showScheduleFromFileModalButton').parentElement.style.display = 'block'
+    document.getElementById('manageFutureDateButton').textContent = 'Manage future date'
   } else {
     // User may view
     document.getElementById('showScheduleFromFileModalButton').parentElement.style.display = 'none'
+    document.getElementById('manageFutureDateButton').textContent = 'View future date'
   }
 }
 
@@ -667,6 +687,65 @@ function configureMaintenancePermissions () {
     // User may view only
     createIssueButtonCol.style.setProperty('display', 'none', 'important')
   }
+}
+
+function configureUserPermissions () {
+  // Configure the users tab to respect the level of user permission.
+
+  const allowEdit = exTools.checkPermission('users', 'edit')
+  document.getElementById('showEditUserModalButton').parentElement.style.display = allowEdit ? '' : 'none'
+}
+
+function configureAnalyticsPermissions () {
+  // Configure the analytics tab to respect the level of user permission. A viewer may still launch trackers and
+  // download data, but not change templates or delete data.
+
+  const allowEdit = exTools.checkPermission('analytics', 'edit')
+  for (const id of ['showEditTrackerTemplateButton', 'createTrackerTemplateButton', 'deleteTrackerTemplateButton', 'showDeleteTrackerDataModalButton']) {
+    document.getElementById(id).closest('[class*="col-"]').style.display = allowEdit ? '' : 'none'
+  }
+}
+
+function configureSettingsPermissions () {
+  // Configure the settings tab to respect the level of user permission.
+
+  const allowEdit = exTools.checkPermission('settings', 'edit')
+  document.getElementById('settingsAddGroupButton').style.display = allowEdit ? '' : 'none'
+  for (const el of document.querySelectorAll('.hubSettingsInputField')) {
+    el.disabled = !allowEdit
+  }
+}
+
+function configureExhibitPermissions () {
+  // Configure the exhibitions tab to respect the level of user permission.
+
+  const allowEdit = exTools.checkPermission('exhibits', 'edit')
+
+  for (const id of ['setExhibitButton', 'createExhibitButton', 'exhibitDeleteSelectorButton', 'editExhibitShowActionModalButton', 'editExhibitSaveButton']) {
+    // Hide the whole column, so the remaining buttons close up
+    document.getElementById(id).closest('[class*="col-"]').style.display = allowEdit ? '' : 'none'
+  }
+  document.getElementById('editExhibitButton').textContent = allowEdit ? 'Edit' : 'View'
+  document.getElementById('editExhibitName').readOnly = !allowEdit
+  document.getElementById('exhibitModificationsModalApplyButton').style.display = allowEdit ? '' : 'none'
+}
+
+function configureProgramPermissions () {
+  // Configure the programs tab to respect the level of user permission.
+
+  const allowEdit = exTools.checkPermission('programs', 'edit')
+
+  for (const id of ['createProgramButton', 'deleteSelectedProgramButton']) {
+    document.getElementById(id).closest('[class*="col-"]').style.display = allowEdit ? '' : 'none'
+  }
+  document.getElementById('editProgramButton').textContent = allowEdit ? 'Edit' : 'View'
+  for (const id of ['editProgramNameField', 'editProgramDescriptionField', 'editProgramLocationField', 'editProgramDurationField', 'editProgramCapacityField']) {
+    document.getElementById(id).disabled = !allowEdit
+  }
+  for (const id of ['editProgramThumbnailButton', 'editProgramTrailerButton']) {
+    document.getElementById(id).closest('label').style.display = allowEdit ? '' : 'none'
+  }
+  document.getElementById('editProgramAddActionButton').style.display = allowEdit ? '' : 'none'
 }
 
 export function showPasswordChangeModal () {

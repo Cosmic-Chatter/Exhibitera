@@ -5,28 +5,29 @@
 
 # Standard modules
 from contextlib import asynccontextmanager
-import datetime
 import threading
 from functools import lru_cache
 import logging
 import os
 import sys
 import time
-import traceback
 from typing import Any, Union
 import uvicorn
 
 # Non-standard modules
 import distro
-from fastapi import Body, FastAPI, File, Request, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import requests
 
 # Exhibitera modules
+from exhibitera.common.caching import RevalidatePagesMiddleware, file_response
 import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
+from exhibitera.common.protocol_router import url_prefixes
 import exhibitera.common.utilities as ex_utilities
 import exhibitera.hub.config as hub_config
 import exhibitera.hub.features.components as hub_components
@@ -34,6 +35,7 @@ import exhibitera.hub.features.exhibitions as hub_exhibitions
 import exhibitera.hub.features.groups as hub_group
 import exhibitera.hub.features.issues as hub_issues
 import exhibitera.hub.features.legacy as hub_legacy
+import exhibitera.hub.features.programs as hub_programs
 import exhibitera.hub.features.projectors as hub_proj
 import exhibitera.hub.features.schedules as hub_schedule
 import exhibitera.hub.features.system as hub_system
@@ -43,19 +45,23 @@ import exhibitera.hub.features.users as hub_users
 # API modules
 from exhibitera.hub.api.core import core as core_api
 
-from exhibitera.hub.api.v6.analytics import analytics as analytics_v6
-from exhibitera.hub.api.v6.components import components as components_v6
-from exhibitera.hub.api.v6.data import data as data_v6
-from exhibitera.hub.api.v6.exhibitions import exhibitions as exhibitions_v6
-from exhibitera.hub.api.v6.groups import groups as groups_v6
-from exhibitera.hub.api.v6.issues import issues as issues_v6
-from exhibitera.hub.api.v6.maintenance import maintenance as maintenance_v6
-from exhibitera.hub.api.v6.projectors import projectors as projectors_v6
-from exhibitera.hub.api.v6.schedule import schedule as schedule_v6
-from exhibitera.hub.api.v6.system import system as system_v6
-from exhibitera.hub.api.v6.tracker import tracker as tracker_v6
-from exhibitera.hub.api.v6.users import users as users_v6
+# Protocol, used by Apps
+from exhibitera.hub.api.protocol import protocol as protocol_api
 
+# Internal API, used by Hub's own web pages
+from exhibitera.hub.api.internal.components import components as components_internal
+from exhibitera.hub.api.internal.data import data as data_internal
+from exhibitera.hub.api.internal.datasets import datasets as datasets_internal
+from exhibitera.hub.api.internal.exhibitions import exhibitions as exhibitions_internal
+from exhibitera.hub.api.internal.groups import groups as groups_internal
+from exhibitera.hub.api.internal.issues import issues as issues_internal
+from exhibitera.hub.api.internal.maintenance import maintenance as maintenance_internal
+from exhibitera.hub.api.internal.programs import programs as programs_internal
+from exhibitera.hub.api.internal.projectors import projectors as projectors_internal
+from exhibitera.hub.api.internal.schedule import schedule as schedule_internal
+from exhibitera.hub.api.internal.system import system as system_internal
+from exhibitera.hub.api.internal.tracker import tracker as tracker_internal
+from exhibitera.hub.api.internal.users import users as users_internal
 
 # Set up the automatic documentation
 def exhibitera_schema():
@@ -109,13 +115,16 @@ def load_default_configuration() -> None:
     hub_legacy.convert_schedule_targets_to_json()
     hub_legacy.convert_legacy_tracker_templates_to_json()
     hub_legacy.migrate_tracker_data()
+    hub_legacy.move_tracker_data_to_template_ids()
+    hub_legacy.add_programs_permission()
 
     hub_tools.start_debug_loop()
     hub_schedule.retrieve_json_schedule()
     hub_exhibitions.load_exhibition(hub_config.current_exhibit)
 
-    # Build any existing issues
+    # Build any existing issues and programs
     hub_issues.read_issue_list()
+    hub_programs.read_program_list()
 
     # Save the current software version in .last_ver
     last_ver_path = ex_files.get_path(["configuration", ".last_ver"], user_file=True)
@@ -139,17 +148,7 @@ def quit_handler(*args) -> None:
         component.clean_up()
         component.save()
 
-    with hub_config.logLock:
-        logging.info("Server shutdown")
-
-
-def error_handler(*exc_info) -> None:
-    """Catch errors and log them to file"""
-
-    text = "".join(traceback.format_exception(*exc_info)).replace('"', "'").replace("\n", "<newline>")
-    with hub_config.logLock:
-        logging.error(f'"{text}"')
-    print(f"Error: see hub.log for more details ({datetime.datetime.now()})")
+    logging.info("Server shutdown")
 
 
 # Check whether we have packaged with Pyinstaller and set the appropriate root path.
@@ -161,18 +160,6 @@ if getattr(sys, 'frozen', False):
     ex_config.application_path = os.path.dirname(sys.executable)
 else:
     ex_config.application_path = ex_config.exec_path
-
-# Set up log file
-log_path: str = ex_files.get_path(["hub.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.INFO)
-
-sys.excepthook = error_handler
-
-with hub_config.logLock:
-    logging.info("Server started")
 
 
 @asynccontextmanager
@@ -188,27 +175,41 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,  # No page sends cookies to another origin
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RevalidatePagesMiddleware)
+app.add_middleware(hub_users.RenewLoginMiddleware)
 app.openapi = exhibitera_schema
+
+
+@app.exception_handler(hub_users.AuthError)
+async def auth_error_handler(request: Request, exc: hub_users.AuthError):
+    """Return failed authentication in the same shape as other API errors."""
+
+    return JSONResponse({"success": False, "reason": exc.reason})
 
 # Link API routers
 app.include_router(core_api.router, prefix='/core')
 
-app.include_router(analytics_v6.router, prefix='/v6')
-app.include_router(components_v6.router, prefix='/v6')
-app.include_router(data_v6.router, prefix='/v6')
-app.include_router(exhibitions_v6.router, prefix='/v6')
-app.include_router(groups_v6.router, prefix='/v6')
-app.include_router(issues_v6.router, prefix='/v6')
-app.include_router(maintenance_v6.router, prefix='/v6')
-app.include_router(projectors_v6.router, prefix='/v6')
-app.include_router(schedule_v6.router, prefix='/v6')
-app.include_router(system_v6.router, prefix='/v6')
-app.include_router(tracker_v6.router, prefix='/v6')
-app.include_router(users_v6.router, prefix='/v6')
+protocol_api.router.include_in(app, url_prefixes)
+
+# Internal API
+for internal_router in [components_internal.router,
+                        data_internal.router,
+                        datasets_internal.router,
+                        exhibitions_internal.router,
+                        groups_internal.router,
+                        issues_internal.router,
+                        maintenance_internal.router,
+                        programs_internal.router,
+                        projectors_internal.router,
+                        schedule_internal.router,
+                        system_internal.router,
+                        tracker_internal.router,
+                        users_internal.router]:
+    app.include_router(internal_router, prefix='/internal')
 
 
 @lru_cache()
@@ -228,27 +229,44 @@ app.mount("/js",
 app.mount("/_static",
           StaticFiles(directory=ex_files.get_path(["_static"])),
           name="_static")
-try:
-    app.mount("/static", StaticFiles(directory=ex_files.get_path(["static"], user_file=True)),
-              name="static")
-except RuntimeError:
-    # Directory does not exist, so create it
-    os.mkdir(ex_files.get_path(["static"], user_file=True))
-    app.mount("/static", StaticFiles(directory=ex_files.get_path(["static"], user_file=True)),
-              name="static")
-try:
-    app.mount("/issues", StaticFiles(directory=ex_files.get_path(["issues"], user_file=True)),
-              name="issues")
-except RuntimeError:
-    # Directory does not exist, so create it
-    os.mkdir(ex_files.get_path(["issues"], user_file=True))
-    app.mount("/issues", StaticFiles(directory=ex_files.get_path(["issues"], user_file=True)),
-              name="issues")
-app.mount("/",
-          StaticFiles(directory=ex_files.get_path([""]), html=True),
-          name="root")
+
+# Folders of user files served to the web console. Issues and programs are served only from
+# their media folders, since their parent folders also hold the issue and program lists.
+for url_path, folder in [("/static", ["static"]),
+                         ("/issues/media", ["issues", "media"]),
+                         ("/programs/media", ["programs", "media"])]:
+    directory = ex_files.get_path(folder, user_file=True)
+    os.makedirs(directory, exist_ok=True)
+    app.mount(url_path, StaticFiles(directory=directory), name=url_path.strip("/").replace("/", "_"))
+
+# The files served from Hub's own folder. Nothing else in it is public: the folder also holds
+# Hub's source code and, when running from source, its user data (including users and keys).
+ROOT_FILES = {
+    "index.html": "text/html",
+    "tracker.html": "text/html",
+    "config.js": "text/javascript",
+    "manifest.json": "application/json",
+}
+ROOT_FOLDER = ex_files.get_path([""])
+
+
+@app.get("/", include_in_schema=False)
+async def serve_web_console(request: Request):
+    return await serve_root_file(request, "index.html")
+
+
+@app.get("/{filename}", include_in_schema=False)
+async def serve_root_file(request: Request, filename: str):
+    if filename not in ROOT_FILES:
+        raise HTTPException(status_code=404)
+
+    return file_response(request, os.path.join(ROOT_FOLDER, filename), ROOT_FILES[filename])
+
 
 def run():
+    ex_utilities.configure_logging("hub.log")
+    logging.info("Server started")
+
     print("Checking file structure...")
     hub_system.check_file_structure()
     hub_legacy.convert_exhibit_files() # Run early before any exhibits are loaded

@@ -1,6 +1,5 @@
 # Standard imports
 import datetime
-import json
 import logging
 import os
 import time
@@ -49,14 +48,12 @@ def delete_issue_media_file(files: list[str], owner: Union[str, None] = None) ->
     for file in files:
         file_path = ex_files.get_path(["issues", "media", file], user_file=True)
         print("Deleting issue media file:", file)
-        with hub_config.logLock:
-            logging.info("Deleting issue media file %s", file)
+        logging.info("Deleting issue media file %s", file)
         with hub_config.issueMediaLock:
             try:
                 os.remove(file_path)
             except FileNotFoundError:
-                with hub_config.logLock:
-                    logging.error("Cannot delete requested issue media file %s: file not found", file)
+                logging.error("Cannot delete requested issue media file %s: file not found", file)
                 print(f"Cannot delete requested issue media file {file}: file not found")
 
         if owner is not None:
@@ -72,7 +69,7 @@ def create_issue(details: dict[str, Any], username: str = "") -> Issue:
     """Create a new issue and add it to hub_config.issue_list"""
 
     if username != "":
-        details["createdUsername"] = username
+        details = {**details, "createdUsername": username}
     with hub_config.issueLock:
         new_issue = Issue(details)
         hub_config.issue_list.append(new_issue)
@@ -85,6 +82,11 @@ def edit_issue(details: dict, username: str) -> None:
 
     details["lastUpdateUsername"] = username
     issue = get_issue(details["id"])
+
+    if issue is None:
+        logging.error("edit_issue: issue ID not found: " + details["id"])
+        return
+
     with hub_config.issueLock:
         issue.details = issue.details | details
         issue.refresh_last_update_date()
@@ -117,81 +119,84 @@ def remove_issue(this_id: str) -> None:
 def archive_issue(this_id: str, username: str) -> None:
     """Move the given issue from issues.json to archived.json."""
 
-    details = get_issue(this_id).details.copy()
-    now_date = datetime.datetime.now().isoformat()
-    details["archiveDate"] = now_date
-    details["lastUpdateDate"] = now_date
-    details["media"] = []
-    details["archivedUsername"] = username
+    issue = get_issue(this_id)
+    if issue is None:
+        logging.error("archive_issue: issue ID not found: " + this_id)
+        return
 
     # First, load the current archive
     archive_file = ex_files.get_path(["issues", "archived.json"], user_file=True)
     with hub_config.issueLock:
-        try:
-            with open(archive_file, 'r', encoding="UTF-8") as file_object:
-                try:
-                    archive: list[dict[str, Any]] = json.load(file_object)
-                except json.decoder.JSONDecodeError:
-                    # File is blank
-                    archive = []
-        except FileNotFoundError:
-            # File does not exist
+        archive: list[dict[str, Any]] | None = ex_files.load_json(archive_file)
+        if archive is None:
+            # File does not exist or is blank
             archive = []
+
+        details = issue.details.copy()
+        now_date = datetime.datetime.now().isoformat()
+        details["archiveDate"] = now_date
+        details["lastUpdateDate"] = now_date
+        details["media"] = []
+        details["archivedUsername"] = username
 
         # Next, append the newly-archived issue
         archive.append(details)
 
         # Then, write the file back to disk
-        with open(archive_file, "w", encoding="UTF-8") as file_object:
-            json.dump(archive, file_object, indent=2, sort_keys=True)
+        ex_files.write_json(archive, archive_file)
 
     # Finally, delete the issue
     remove_issue(this_id)
 
 
-def restore_issue(this_id: str) -> None:
+def restore_issue(this_id: str) -> bool:
     """Move the given issue from the archive back to hub_config.issue_list"""
 
     archive_file = ex_files.get_path(["issues", "archived.json"], user_file=True)
 
     # First, create the new issue
     with hub_config.issueLock:
-        try:
-            with open(archive_file, 'r', encoding='UTF-8') as file_object:
-                archive_list = json.load(file_object)
-        except (FileNotFoundError, json.JSONDecodeError):
+        archive_list = ex_files.load_json(archive_file)
+        if archive_list is None:
             archive_list = []
 
-        issue = [x for x in archive_list if x["id"] == this_id][0]
+        issue = next((x for x in archive_list if x["id"] == this_id), None)
+
+    if issue is None:
+        return False
+
     create_issue(issue)
-    save_issue_list()
+    with hub_config.issueLock:
+        save_issue_list()
 
     with hub_config.issueLock:
         # Then, remove the issue from the archive
         new_archive = [x for x in archive_list if x["id"] != this_id]
 
         # Finally, write the file back to disk
-        with open(archive_file, "w", encoding="UTF-8") as file_object:
-            json.dump(new_archive, file_object, indent=2, sort_keys=True)
+        ex_files.write_json(new_archive, archive_file)
 
+    return True
 
 def read_issue_list() -> None:
     """Read issues.json and set up hub_config.issue_list"""
 
     latest_update = datetime.datetime(year=2000, day=1, month=1)
 
-    try:
-        issue_file = ex_files.get_path(["issues", "issues.json"], user_file=True)
-        with open(issue_file, "r", encoding="UTF-8") as file_object:
-            issues = json.load(file_object)
+    issue_file = ex_files.get_path(["issues", "issues.json"], user_file=True)
+    issues = ex_files.load_json(issue_file)  # Logs an error if the file is malformed
+    if issues is None:
+        if os.path.exists(issue_file):
+            print("issues.json is incorrectly formatted or blank.")
+        else:
+            print("No stored issues to load")
+        issues = []
 
-        for issue in issues:
-            update_datetime = datetime.datetime.fromisoformat(issue['lastUpdateDate'])
-            if update_datetime > latest_update:
-                latest_update = update_datetime
-            create_issue(issue)
-    except FileNotFoundError:
-        print("No stored issues to read")
+    for issue in issues:
+        update_datetime = datetime.datetime.fromisoformat(issue['lastUpdateDate'])
+        if update_datetime > latest_update:
+            latest_update = update_datetime
+        create_issue(issue)
     hub_config.issue_list_last_update_date = latest_update
 
 
@@ -200,13 +205,4 @@ def save_issue_list() -> None:
 
     issue_file = ex_files.get_path(["issues", "issues.json"], user_file=True)
 
-    with open(issue_file, "w", encoding="UTF-8") as file_object:
-        json.dump([x.details for x in hub_config.issue_list], file_object, indent=2, sort_keys=True)
-
-
-# Set up log file
-log_path = ex_files.get_path(["hub.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.WARNING)
+    ex_files.write_json([x.details for x in hub_config.issue_list], issue_file)

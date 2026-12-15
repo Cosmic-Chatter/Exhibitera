@@ -1,7 +1,6 @@
 /* global bootstrap, showdown, TinyMDE */
 // Create rich markdown editors for setup pages.
 
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exFileSelect from './exhibitera_file_select_modal.js'
 import * as appsCommon from './exhibitera_app_common.js'
@@ -11,6 +10,14 @@ const markdownConverter = new showdown.Converter({ parseImgDimensions: true })
 const timerThreshold = 2000 // ms to wait before calling the callback
 const undoCacheLimit = 1000
 const undoCacheUpdateThreshold = 250 // ms minimum between adding undo actions
+
+export function createMarkdownEditor (options) {
+  // Create a Markdown editor in options.editorDiv and return it. Use this when the editor manages
+  // itself through its callback and the caller doesn't need to keep a reference.
+  // See ExhibiteraMarkdownEditor for the options.
+
+  return new ExhibiteraMarkdownEditor(options)
+}
 
 export class ExhibiteraMarkdownEditor {
   constructor (options) {
@@ -116,7 +123,9 @@ export class ExhibiteraMarkdownEditor {
     const focus = this.tinyMDE.getSelection()
     const anchor = this.tinyMDE.getSelection(true)
 
-    const modalHTML = `
+    // Create a temporary container to hold the HTML.
+    const tempDiv = document.createElement('div')
+    tempDiv.innerHTML = `
       <div class="modal" id="insertMediaModal" tabindex="-1" aria-labelledby="insertMediaModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content">
@@ -180,10 +189,6 @@ export class ExhibiteraMarkdownEditor {
       </div>
     `
 
-    // Create a temporary container to hold the HTML.
-    const tempDiv = document.createElement('div')
-    tempDiv.innerHTML = modalHTML
-
     // Get the actual modal element.
     const modalElement = tempDiv.firstElementChild
 
@@ -194,7 +199,7 @@ export class ExhibiteraMarkdownEditor {
     const modalInstance = new bootstrap.Modal(modalElement)
 
     // Create the markdown editor for the caption
-    const captionEditor = new ExhibiteraMarkdownEditor({
+    createMarkdownEditor({
       content: '',
       editorDiv: document.getElementById('captionInput'),
       commandDiv: document.getElementById('captionCommandBar'),
@@ -225,13 +230,13 @@ export class ExhibiteraMarkdownEditor {
             exMarkdownSelectVideo.style.display = 'none'
             exMarkdownSelectLoop.style.display = 'none'
 
-            exMarkdownSelectImage.src = appsCommon.config.helperAddress + exConfig.api + '/files/' + files[0] + '/thumbnail'
+            exMarkdownSelectImage.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + files[0] + '/thumbnail'
           } else {
             exMarkdownSelectImage.style.display = 'none'
             exMarkdownSelectVideo.style.display = 'block'
             exMarkdownSelectLoop.style.display = 'block'
 
-            exMarkdownSelectVideo.src = appsCommon.config.helperAddress + exConfig.api + '/files/' + files[0] + '/thumbnail'
+            exMarkdownSelectVideo.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + files[0] + '/thumbnail'
           }
         })
     })

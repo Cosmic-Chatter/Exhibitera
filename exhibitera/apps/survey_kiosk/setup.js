@@ -5,6 +5,7 @@ import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
 import * as exLang from '../js/exhibitera_setup_languages.js'
 import * as exSetup from '../js/exhibitera_setup_common.js'
+import * as exPrograms from '../js/exhibitera_setup_programs.js'
 import * as exMarkdown from '../js/exhibitera_setup_markdown.js'
 
 async function initializeWizard () {
@@ -23,17 +24,9 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Languages')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Languages')
   } else if (currentPage === 'Languages') {
-    if (document.getElementById('wizardLanguages').children.length > 0) {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'none'
-
+    if (exSetup.wizardCheckLanguages()) {
       // Add the selected langauges to the definition
       const langOrder = []
       for (const langEl of document.getElementById('wizardLanguages').children) {
@@ -53,8 +46,6 @@ async function wizardForward (currentPage) {
       document.getElementById('wizardQuestionList').innerText = ''
       exSetup.updateWorkingDefinition(['item_order'], [])
       exSetup.wizardGoTo('Questions')
-    } else {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'block'
     }
   } else if (currentPage === 'Questions') {
     const questions = document.querySelectorAll('.wizard-question')
@@ -80,7 +71,7 @@ async function wizardForward (currentPage) {
     exSetup.wizardGoTo('Answers')
   } else if (currentPage === 'Answers') {
     exSetup.wizardGoTo('ColorMode')
-  } else if (currentPage = 'ColorMode') {
+  } else if (currentPage === 'ColorMode') {
     wizardCreateDefinition()
   }
 }
@@ -211,15 +202,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('survey_kiosk')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 function wizarddCreateQuestion (userDetails) {
@@ -292,42 +275,44 @@ function wizardCreateAnswers (questionUUID) {
   const col = document.createElement('div')
   col.classList = 'col-12'
   col.innerHTML = `
-  <H3>${question}</H3>
-  <label class="form-label" for="wizardAnswerTypeSelect_${questionUUID}">Choose answer options</label>
-  <select id="wizardAnswerTypeSelect_${questionUUID}" class="form-select">
+  <H3></H3>
+  <label class="form-label" for="wizardAnswerTypeSelect_{id}">Choose answer options</label>
+  <select id="wizardAnswerTypeSelect_{id}" class="form-select">
     <option value="thumbs">Thumbs-up/down</option>
     <option value="threeStars">Stars (1 - 3)</option>
     <option value="fiveStars">Stars (1 - 5)</option>
     <option value="custom">Write your own answers</option>
   </select>
-  <div id="wizardCustomAnswersGUI_${questionUUID}" class="row gy-2 mt-2" style="display: none;">
+  <div id="wizardCustomAnswersGUI_{id}" class="row gy-2 mt-2" style="display: none;">
     <div class="col-12">
       <div class="form-check form-check-inline">
-        <input class="form-check-input" type="checkbox" id="wizardRandomizeAnswers_${questionUUID}">
-        <label class="form-check-label" for="wizardRandomizeAnswers_${questionUUID}">Randomize options</label>
+        <input class="form-check-input" type="checkbox" id="wizardRandomizeAnswers_{id}">
+        <label class="form-check-label" for="wizardRandomizeAnswers_{id}">Randomize options</label>
       </div>
       <div class="form-check form-check-inline">
-        <input class="form-check-input" type="checkbox" id="wizardMultipleSelect_${questionUUID}">
-        <label class="form-check-label" for="wizardMultipleSelect_${questionUUID}">
+        <input class="form-check-input" type="checkbox" id="wizardMultipleSelect_{id}">
+        <label class="form-check-label" for="wizardMultipleSelect_{id}">
           Allow multiple selections
           <span class="badge bg-info ml-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Allow the user to select multiple options." style="font-size: 0.55em;">?</span>
         </label>
       </div>
     </div>
     <div class="col-3">
-      <button id="wizardAddAnswerOptionButton_${questionUUID}" class="btn btn-primary">Add option</button>
+      <button id="wizardAddAnswerOptionButton_{id}" class="btn btn-primary">Add option</button>
     </div>
     <div class="col-9">
-      <div id="wizardCustomAnswersRow_${questionUUID}" class="row gy-2"></div>
+      <div id="wizardCustomAnswersRow_{id}" class="row gy-2"></div>
     </div>
-    <div id="wizardCustomAnswersNoOptionsWarning_${questionUUID}" class="col-12 text-warning" style="display: none;">
+    <div id="wizardCustomAnswersNoOptionsWarning_{id}" class="col-12 text-warning" style="display: none;">
       You must add at least one answer option.
     </div>
-    <div id="wizardCustomAnswersBlankOptionsWarning_${questionUUID}" class="col-12 text-warning" style="display: none;">
+    <div id="wizardCustomAnswersBlankOptionsWarning_{id}" class="col-12 text-warning" style="display: none;">
       Answer options must not be blank (you can remove text after completing the setup wizard).
     </div>
   </div>
   `
+  col.querySelector('H3').textContent = question
+  exSetup.fillTemplateIDs(col, questionUUID)
   document.getElementById('wizardAnswersList').appendChild(col)
 
   document.getElementById('wizardAnswerTypeSelect_' + questionUUID).addEventListener('change', (event) => {
@@ -436,7 +421,7 @@ async function clearDefinitionInput (full = true) {
 
   // Markdown fields
   for (const item of []) {
-    const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: '',
       editorDiv: document.getElementById(item + 'Input'),
       commandDiv: document.getElementById(item + 'InputCommandBar'),
@@ -473,6 +458,7 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('nextButtonTextSizeSlider').value = 0
 
   exSetup.createAdvancedSliders()
+  exPrograms.showProgramSettings({})
 
   // Clear any created items
   document.getElementById('surveyItems').innerText = ''
@@ -496,10 +482,11 @@ function editDefinition (uuid = '') {
     const el = document.getElementById('behaviorInput_' + key)
     if (el != null) el.value = def.behavior[key]
   }
+  exPrograms.showProgramSettings(def)
 
   // Markdown fields
   for (const item of []) {
-    const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: def?.text?.[item] ?? '',
       editorDiv: document.getElementById(item + 'Input'),
       commandDiv: document.getElementById(item + 'InputCommandBar'),
@@ -513,9 +500,7 @@ function editDefinition (uuid = '') {
 
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background, { mode: 'color', color: '#fff' })
   exSetup.updateAdvancedColorPicker('style>item_background', def?.style?.item_background, { mode: 'color', color: '#6c757d' })
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   // Set the appropriate values for the layout options
   exSetup.createAdvancedSlider(document.getElementById('headerToButtonsSlider'), def?.style?.layout?.top_height)
@@ -602,7 +587,78 @@ function rebuildItems () {
     const item = exSetup.config.workingDefinition?.items?.[uuid]
     if (item) createSurveyItemGUI(item)
   }
+  rebuildInterfaceText()
   exSetup.previewDefinition(true)
+}
+
+// The kiosk's own text, which each language can set. Text that isn't set is shown in English.
+const INTERFACE_TEXT = [
+  { key: 'restart', label: 'Restart button', english: 'Start over' },
+  { key: 'still_working', label: 'Popup question', english: 'Are you still working?' },
+  { key: 'keep_working', label: 'Keep working button', english: 'Keep working' }
+]
+
+function rebuildInterfaceText () {
+  // Build a tab for each language, to edit the Start over button and the "Are you still working?" popup
+
+  const nav = document.getElementById('interfaceTextNav')
+  const content = document.getElementById('interfaceTextContent')
+  nav.innerText = ''
+  content.innerText = ''
+
+  const def = exSetup.config.workingDefinition
+  let first = true
+  for (const code of def?.language_order ?? []) {
+    const tab = document.createElement('button')
+    tab.classList = 'nav-link'
+    tab.id = 'interfaceTextTab_' + code
+    tab.type = 'button'
+    tab.setAttribute('data-bs-toggle', 'tab')
+    tab.setAttribute('data-bs-target', '#interfaceTextPane_' + code)
+    tab.setAttribute('role', 'tab')
+    tab.textContent = exLang.getLanguageDisplayName(code, true)
+    nav.appendChild(tab)
+
+    const pane = document.createElement('div')
+    pane.classList = 'tab-pane fade'
+    pane.id = 'interfaceTextPane_' + code
+    pane.setAttribute('role', 'tabpanel')
+    content.appendChild(pane)
+
+    const row = document.createElement('div')
+    row.classList = 'row gy-2 mt-1 mb-3'
+    pane.appendChild(row)
+
+    for (const { key, label, english } of INTERFACE_TEXT) {
+      const col = document.createElement('div')
+      col.classList = 'col-12 col-md-4'
+      row.appendChild(col)
+
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.classList = 'form-control'
+      input.id = `interfaceText_${code}_${key}`
+      input.placeholder = english
+      input.value = def.languages?.[code]?.interface?.[key] ?? ''
+      input.addEventListener('change', () => {
+        exSetup.updateWorkingDefinition(['languages', code, 'interface', key], input.value.trim())
+        exSetup.previewDefinition(true)
+      })
+
+      const labelEl = document.createElement('label')
+      labelEl.classList = 'form-label'
+      labelEl.htmlFor = input.id
+      labelEl.textContent = label
+      col.appendChild(labelEl)
+      col.appendChild(input)
+    }
+
+    if (first) {
+      tab.classList.add('active')
+      pane.classList.add('show', 'active')
+      first = false
+    }
+  }
 }
 
 function createOption (itemUUID) {
@@ -675,11 +731,6 @@ function rebuildOptions (itemUUID, lang) {
   accord.innerText = ''
 
   for (const optionUUID of item?.option_order ?? []) {
-    const optionText = exMarkdown.formatText(
-      defLang?.[optionUUID]?.text ?? '',
-      { string: true, removeParagraph: true }
-    )
-
     // Create accordion-item
     const accordItem = document.createElement('div')
     accordItem.className = 'accordion-item'
@@ -699,7 +750,7 @@ function rebuildOptions (itemUUID, lang) {
 
     const nameSpan = document.createElement('span')
     nameSpan.setAttribute('id', `itemOptionName_${optionUUID}_${lang}`)
-    nameSpan.innerHTML = optionText
+    nameSpan.innerHTML = exMarkdown.formatText(defLang?.[optionUUID]?.text ?? '', { string: true, removeParagraph: true })
     button.appendChild(nameSpan)
 
     header.appendChild(button)
@@ -725,27 +776,28 @@ function rebuildOptions (itemUUID, lang) {
     toolsCol.classList = 'col-12 d-flex'
     toolsCol.innerHTML = `
         <button
-        id="${item.uuid}_option_${optionUUID}_${lang}_moveUpButton"
+        id="{id}_moveUpButton"
         type="button"
         class="btn btn-sm btn-outline-info"
         >
         ▲
         </button>
         <button
-          id="${item.uuid}_option_${optionUUID}_${lang}_moveDownButton"
+          id="{id}_moveDownButton"
           type="button"
           class="btn btn-sm btn-outline-info ms-1"
         >
         ▼
         </button>
         <button
-          id="${item.uuid}_option_${optionUUID}_${lang}_deleteButton"
+          id="{id}_deleteButton"
           type="button"
           class="btn btn-sm btn-outline-danger ms-auto"
         >
         Delete
         </button>
       `
+    exSetup.fillTemplateIDs(toolsCol, `${item.uuid}_option_${optionUUID}_${lang}`)
     row.appendChild(toolsCol)
 
     document.getElementById(`${item.uuid}_option_${optionUUID}_${lang}_moveUpButton`).addEventListener('click', (ev) => {
@@ -773,7 +825,7 @@ function rebuildOptions (itemUUID, lang) {
     const textInput = document.createElement('div')
     textCol.appendChild(textInput)
 
-    const headerEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[lang]?.items?.[item.uuid]?.options?.[optionUUID]?.text ?? '',
       editorDiv: textInput,
       commandDiv: textCommandBar,
@@ -912,44 +964,43 @@ function createSurveyItemGUI (item) {
     } else badgeText = 'Text'
   }
 
-  const html = `
+  surveyItems.insertAdjacentHTML('beforeend', `
     <div class="accordion-item">
       <h2 class="accordion-header">
         <div
           class="accordion-button d-flex justify-content-between align-items-center collapsed"
           style="cursor: pointer;"
           data-bs-toggle="collapse"
-          data-bs-target="#${item.uuid}_accordion"
+          data-bs-target="#{id}_accordion"
           aria-expanded="false"
-          aria-controls="${item.uuid}_accordion"
+          aria-controls="{id}_accordion"
         >
-          <span class='flex-grow-1' id="${item.uuid}_accordionName">
-          ${exMarkdown.formatText(def.languages?.[def.language_order[0]]?.items?.[item.uuid]?.header?.text ?? '', { string: true, removeParagraph: true })}
+          <span class='flex-grow-1' id="{id}_accordionName">
           </span>
           <small>
-            <span class='badge rounded-pill border me-2'>${badgeText}</span>
+            <span class='badge rounded-pill border me-2 item-badge'></span>
           </small>
         </div>
       </h2>
-      <div id="${item.uuid}_accordion" class="accordion-collapse collapse " data-bs-parent="#surveyItems">
+      <div id="{id}_accordion" class="accordion-collapse collapse " data-bs-parent="#surveyItems">
         <div class="accordion-body">
           <div class="d-flex">
             <button
-            id="${item.uuid}_accordion_moveUpButton"
+            id="{id}_accordion_moveUpButton"
             type="button"
             class="btn btn-sm btn-outline-info"
             >
             ▲
             </button>
             <button
-              id="${item.uuid}_accordion_moveDownButton"
+              id="{id}_accordion_moveDownButton"
               type="button"
               class="btn btn-sm btn-outline-info ms-1"
             >
             ▼
             </button>
             <button
-              id="${item.uuid}_accordion_deleteButton"
+              id="{id}_accordion_deleteButton"
               type="button"
               class="btn btn-sm btn-outline-danger ms-auto"
             >
@@ -959,15 +1010,18 @@ function createSurveyItemGUI (item) {
           <hr>
           
           <nav class="mt-3">
-            <div id="${item.uuid}_accordion_tabs" class="nav nav-tabs" role="tablist">
+            <div id="{id}_accordion_tabs" class="nav nav-tabs" role="tablist">
             </div>
           </nav>
-          <div class="tab-content" id="${item.uuid}_accordion_content">
+          <div class="tab-content" id="{id}_accordion_content">
         </div>
       </div>
     </div>
-  `
-  surveyItems.insertAdjacentHTML('beforeend', html)
+  `)
+  const accordionItem = surveyItems.lastElementChild
+  exSetup.fillTemplateIDs(accordionItem, item.uuid)
+  accordionItem.querySelector('.item-badge').textContent = badgeText
+  document.getElementById(item.uuid + '_accordionName').innerHTML = exMarkdown.formatText(def.languages?.[def.language_order[0]]?.items?.[item.uuid]?.header?.text ?? '', { string: true, removeParagraph: true })
   document.getElementById(item.uuid + '_accordion_moveUpButton').addEventListener('click', (ev) => {
     changeItemOrder(item.uuid, 'up')
   })
@@ -1057,19 +1111,20 @@ function createSurveyItemGUIText (item) {
 
   endDurationCol.innerHTML = `
     <div 
-      id="endScreenDuration_${item.uuid}"
+      id="endScreenDuration_{id}"
       class="advanced-slider" 
       data-name="End screen duration" 
-      data-path="items>${item.uuid}>end_screen_duration" 
+      data-path="items>{id}>end_screen_duration" 
       data-min="1" 
       data-max="15" 
-      data-start="${item?.end_screen_duration ?? 3}" 
       data-step="1" 
       data-unit="sec" 
       data-note="How long to display the end screen."
     ></div>
   `
+  exSetup.fillTemplateIDs(endDurationCol, item.uuid)
   const endDurationEl = document.getElementById('endScreenDuration_' + item.uuid)
+  endDurationEl.dataset.start = item?.end_screen_duration ?? 3
   exSetup.createAdvancedSlider(endDurationEl)
   if (!(item?.end_screen === true)) endDurationEl.style.display = 'none'
 
@@ -1085,7 +1140,7 @@ function createSurveyItemGUIText (item) {
     tabButton.setAttribute('data-bs-target', '#' + item.uuid + '_accordion_contentPane_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -1115,7 +1170,7 @@ function createSurveyItemGUIText (item) {
     const headerInput = document.createElement('div')
     headerCol.appendChild(headerInput)
 
-    const headerEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.items?.[item.uuid]?.header?.text ?? '',
       editorDiv: headerInput,
       commandDiv: headerCommandBar,
@@ -1166,7 +1221,7 @@ function createSurveyItemGUIText (item) {
     const bodyInput = document.createElement('div')
     bodyCol.appendChild(bodyInput)
 
-    const bodyEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.items?.[item.uuid]?.body?.text ?? '',
       editorDiv: bodyInput,
       commandDiv: bodyCommandBar,
@@ -1347,7 +1402,7 @@ function createSurveyItemGUIVote (item) {
     tabButton.setAttribute('data-bs-target', '#' + item.uuid + '_accordion_contentPane_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -1377,7 +1432,7 @@ function createSurveyItemGUIVote (item) {
     const headerInput = document.createElement('div')
     headerCol.appendChild(headerInput)
 
-    const headerEditor = new exMarkdown.ExhibiteraMarkdownEditor({
+    exMarkdown.createMarkdownEditor({
       content: exSetup.config.workingDefinition.languages?.[code]?.items?.[item.uuid]?.header?.text ?? '',
       editorDiv: headerInput,
       commandDiv: headerCommandBar,
@@ -1542,16 +1597,8 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-for (const el of document.querySelectorAll('.wizard-forward')) {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-}
-for (const el of document.querySelectorAll('.wizard-back')) {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-}
+exSetup.connectWizardButtons(wizardForward, wizardBack)
+exPrograms.connectProgramSettings()
 
 document.getElementById('wizardAddQuestionButton').addEventListener('click', (event) => {
   wizarddCreateQuestion()
@@ -1597,19 +1644,10 @@ for (const el of document.querySelectorAll('.color-picker')) {
   })
 }
 
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 // Layout fields
 for (const el of document.querySelectorAll('.height-slider')) {
@@ -1629,6 +1667,7 @@ exSetup.configure({
   initializeWizard,
   loadDefinition: editDefinition,
   blankDefinition: {
+    data_id: '', // Hub stores this definition's responses by this ID. Set for each new definition.
     items: {},
     item_order: [],
     languages: {},
@@ -1652,11 +1691,11 @@ exSetup.configure({
         'restart-button-text-color': '#f5f5f0'
       },
       font: {
-        body: '/_fonts/OpenSans-Regular.ttf',
-        button: '/_fonts/OpenSans-Regular.ttf',
-        header: '/_fonts/OpenSans-Bold.ttf',
-        next: '/_fonts/OpenSans-Regular.ttf',
-        restart: '/_fonts/OpenSans-Regular.ttf'
+        body: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        button: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        header: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        next: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        restart: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
       },
       item_background: {
         color: '#2f3e4f',

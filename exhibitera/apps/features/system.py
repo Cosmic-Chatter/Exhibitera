@@ -13,16 +13,10 @@ import distro
 import requests
 
 # Exhibitera imports
+import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
 import exhibitera.common.utilities as ex_utilities
 import exhibitera.apps.config as apps_config
-
-# Set up log file
-log_path: str = ex_files.get_path(["apps.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.WARNING)
 
 
 def reboot():
@@ -30,7 +24,7 @@ def reboot():
 
     reboot_allowed = apps_config.defaults["permissions"].get("restart", True)
     if reboot_allowed:
-        print("Rebooting...")
+        logging.info("Restarting the computer.")
         if sys.platform == "darwin":  # MacOS
             os.system("osascript -e 'tell app \"System Events\" to restart'")
         elif sys.platform == "linux":
@@ -38,7 +32,7 @@ def reboot():
         elif sys.platform == "win32":
             os.system("shutdown -t 0 -r")
     else:
-        print("Restart requested but not permitted by current permissions.")
+        logging.info("Restart requested but not permitted by current permissions.")
 
 
 def shutdown():
@@ -50,18 +44,18 @@ def shutdown():
     sleep_allowed = apps_config.defaults["permissions"].get("sleep", False)
 
     if shutdown_allowed:
-        print("Shutting down...")
+        logging.info("Shutting down the computer.")
         if sys.platform == "darwin":  # MacOS
             os.system("osascript -e 'tell app \"System Events\" to shutdown'")
         elif sys.platform == "linux":
-            os.system("systemctl shutdown -i")
+            os.system("systemctl poweroff -i")
         elif sys.platform == "win32":
             os.system("shutdown -t 0 -s")
     elif sleep_allowed:
-        print("Shutdown requested but not permitted. Sleeping displays...")
+        logging.info("Shutdown requested but not permitted. Sleeping displays instead.")
         sleep_display()
     else:
-        logging.info( "Shutdown requested but not permitted by configuration.")
+        logging.info("Shutdown requested but not permitted by configuration.")
 
 
 def sleep_display():
@@ -81,7 +75,6 @@ def smart_restart_act():
     """Attempt to process a restart by following the rules"""
 
     if apps_config.smart_restart["mode"] == "off":
-        print("Smart Restart off")
         logging.info("Smart Restart (mode: %s): Restart denied (Smart Restart is off)", apps_config.smart_restart["mode"])
         return
     elif apps_config.smart_restart["mode"] == "aggressive":
@@ -102,7 +95,6 @@ def smart_restart_act():
                          apps_config.smart_restart["mode"],
                          active_start,
                          active_end)
-            print("Patient reboot denied by active hours")
 
 
 def smart_restart_check():
@@ -122,17 +114,19 @@ def smart_restart_check():
     server_address = f'http://{apps_config.defaults["control_server"]["ip_address"]}:{apps_config.defaults["control_server"]["port"]}'
     error = False
     try:
-        _ = requests.get(server_address + '/system/checkConnection', headers=headers, timeout=5)
+        _ = requests.get(server_address + ex_config.api + '/system/checkConnection', headers=headers, timeout=5)
     except (ConnectionError, requests.exceptions.RequestException):
         error = True
 
     if not error:
         apps_config.smart_restart["last_contact_datetime"] = datetime.datetime.now()
+    elif apps_config.smart_restart["last_contact_datetime"] is None:
+        # A restart won't help a computer that has never been connected
+        logging.warning("Smart Restart: connection check to %s failed. Have not reached Hub since Apps started, so not restarting.", server_address)
     else:
         # Connection check failed, so let's see how long it has been
         sec_since_last_contact = (datetime.datetime.now() - apps_config.smart_restart["last_contact_datetime"]).total_seconds()
         logging.warning("Connection check failed. Seconds since last connection: %s", sec_since_last_contact)
-        print(f"Smart Restart: connection check to address {server_address} failed. Seconds since last connection: {sec_since_last_contact}")
         if sec_since_last_contact > apps_config.smart_restart["threshold"]:
             # A reboot may be necessary
             logging.warning("Smart Restart: Threshold exceeded, recommending reboot.")
@@ -151,12 +145,21 @@ def wake_display():
         os.system(nircmd_path + " sendkeypress ctrl")
 
 
+def get_software_version() -> dict[str, int]:
+    """Return this version of Apps, as {major, minor, patch}, loading it the first time it's needed."""
+
+    if not apps_config.software_version:
+        version_file = ex_files.load_json(ex_files.get_path(["_static", "semantic_version.json"])) or {}
+        apps_config.software_version = version_file.get("version", {})
+    return apps_config.software_version
+
+
 def get_platform_details() -> dict[str, Any]:
     """Retrieve basic information about the platform."""
 
     details = {
         "architecture": platform.architecture()[0],
-        "exhibitera_version": apps_config.software_version,
+        "exhibitera_version": get_software_version(),
         "os_version": platform.release()
     }
 

@@ -170,34 +170,58 @@ Flexible Tracker can collect a variety of data types. Each type provides a widge
 
 | Type     | Description                                                                                                                              |
 |----------|------------------------------------------------------------------------------------------------------------------------------------------|
-| Counter  | Count by whole numbers, like a traditional tally counter.                                                                                |
+| Counter  | Count by whole numbers, like a traditional tally counter. The - button is disabled at zero. Can have a maximum, at which the + button is disabled. |
 | Dropdown | Select one or more options from a list                                                                                                   |
-| Number   | Record a single number, including decimals                                                                                               |
-| Slider   | Record a single number, bounded in a user-defined range. The value is selected using a slider.                                           | -                                           |
+| Number   | Record a single number, including decimals. Can have a minimum and maximum.                                                              |
+| Slider   | Record a single number, bounded in a user-defined range. The value is selected using a slider. Each end can have a label, such as "Not at all" and "Very much". |
 | Text     | A textbox for inputting any text                                                                                                         |
 | Timer    | Records the number of seconds. Can be started and stopped by the user. "Exclusive" timers pause all other exclusive timers when started. |
 
-#### Creating a template
+Dropdown, Number, and Text widgets can be marked _Required_. A record can't be saved until every required widget is filled in and every number is within its limits. When you press _Record_, the widgets that need attention are marked in red with the reason, and timers keep running until the record is saved.
 
-<img src="_static/images/tracker_template_edit.jpg" style="width: 50%; float: right; border: 2px solid gray; margin: 5px;"></img>
+#### Creating a template
 
 A _template_ defines the collection types available for a given session. It allows you to customize Flexible Tracker for your specific needs.
 
-To create a template, navigate to the settings tab. In the Flexible Tracker section, select the template you want to edit, first creating it if necessary. Then, click _Edit_ to pop up the template editor. The left column contains the possible collection type widgets. Click on one to add it to the current layout, and customize its parameters using the fields in the right column.
+To create a template, navigate to the Analytics tab. In the Flexible Tracker section, choose _Create_ > _Create new_. The new template opens in the template editor below, ready for you to type its name. To edit an existing template, select it and click _Edit_. Use the _Add widget_ menu to add collection type widgets. The widgets are listed in the order they will appear; select one to customize its parameters, move it with the up and down arrows, or delete it. Click _Save_ to keep your changes. If you close the editor or open another template with unsaved changes, you will be asked whether to discard them.
 
-With the left and right arrows, you can reorder how the widgets will appear. Because Flexible Tracker is a responsive web page, the exact arrangement of the widgets will depend on your device's screen size and shape.
+To rename a template, change its name at the top of the editor and click _Save_. Its data stay together, since they are stored by the template's ID rather than its name. To start a new template from an existing one, select it and choose _Create_ > _Clone selected_. The copy is named with " 2" added and opens in the editor. It collects its own data, separate from the original's.
+
+Beside the editor, a live preview shows the template as it would appear on an iPad, including any unsaved changes. You can try out the widgets in the preview: pressing _Record_ there shows the data that would be recorded, but doesn't save it. Because Flexible Tracker is a responsive web page, the exact arrangement of the widgets will depend on your device's screen size and shape.
 
 #### Recording data
 
-To use Flexible Tracker for data collection, select your desired template from the web console settings view and click the _Launch_ button. All available templates will be available from the dropdown list. Once you are ready to send a session (one set of observations), press the Record button. This will transmit the data to Hub for storage. Please note that a network connection to the server is required to send data; if such a connection is not available, a popup will appear and the Record button will be disabled.
+To use Flexible Tracker for data collection, select your desired template from the web console settings view and click the _Launch_ button. All available templates will be available from the dropdown list. Once you are ready to send a session (one set of observations), press the Record button. This will transmit the data to Hub for storage.
 
-Data are stored in Hub under `data/<template name>.txt`. Each row is a single JSON object representing one session.
+When a record is saved, a _Record saved_ message appears for a moment.
+
+If Hub can't be reached, Flexible Tracker keeps recording. A red _!_ appears beside the template list, and each record is stored on the device. A yellow counter beside it shows how many records are waiting. Tap either one for details. When Hub is back, they're sent automatically, in the order they were recorded and with the time each was recorded. Records sent twice, because Hub's reply was lost, are only saved once. Don't reload the page while Hub can't be reached, since Hub serves the page itself. Records for a template that no longer exists are dropped. Deleted templates are archived, so open trackers can still save records for them.
+
+If the browser can't store data, for example in a private window, a warning appears instead and the entered values are kept, so you can press _Record_ again.
+
+Data are stored in Hub under `data/tracker/<template UUID>.txt`. Each row is a single JSON object representing one session. Because data are stored by the template's UUID, you can rename a template without splitting its data.
 
 #### Downloading and managing data
 
-Once you have collected some data, you can easily download it as a comma-separated values (CSV) file that cane be read by Microsoft Excel or another data analysis app. To do so, go to the settings view from the web console and select the appropriate template. Then, click the "Download data" button and a CSV download will be initiated in your browser.
+Once you have collected some data, you can download it as a comma-separated values (CSV) file that can be read by Microsoft Excel or another data analysis app. To do so, go to the Analytics tab and find the _Data_ section. Click _Refresh list_, then select the data you want. Data are grouped by the app that collected them: Flexible Tracker, Voting Kiosk, Survey Kiosk, and Word Cloud. Files written through the Core API are listed under _Other files_. Choose _Download_ > _Download all_ and a CSV download will begin in your browser. To download only part of the data, choose _Download_ > _Download subset_ instead. You can limit the records to a time range, choose which columns to include, and see how many records the subset has before downloading it. Records without a time are left out once you change the range. Data that don't record times, such as Word Cloud's, can only be limited by column. The file is named after the template or definition, with any characters that can't be used in file names (such as `/`, `:`, and `?`) replaced by `_`.
 
-By clicking the _Clear data_ button, you can erase the existing data. This action cannot be undone.
+Deleting a template doesn't delete its data. The template is archived, and its data stays in the list, marked _(archived)_, so you can still download it.
+
+By clicking _Delete_ and typing the data's name to confirm, you can erase the selected data. This action cannot be undone.
+
+##### How data are stored
+
+Hub stores collected data by ID, so names are only used for display and for naming downloads:
+
+| App | Stored in |
+| --- | --- |
+| Flexible Tracker | `data/tracker/<template UUID>.txt` |
+| Voting Kiosk and Survey Kiosk | `data/kiosk/<data ID>.txt`, named in `data/kiosk/index.json` |
+| Word Cloud | `data/word_cloud/<ID>.txt`, with its collection name in `data/word_cloud/index.json` |
+
+Each Voting and Survey Kiosk definition has a data ID. Copying a definition to another Apps component keeps the ID, so both copies add to the same data; cloning it in setup gives the clone a new ID. Definitions made before Exhibitera 6.1 have no data ID, so all of them with the same name share one dataset, as before.
+
+Data stored by earlier versions in `data/<name>.txt` are moved automatically: Flexible Tracker data when Hub starts, and kiosk and Word Cloud data the first time the kiosk records. If two templates have the same name, their old data file is left in place and listed under _Other files_. Files written through the Core API are never moved.
 
 
 ### Exhibitions tab

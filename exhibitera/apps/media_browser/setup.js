@@ -1,6 +1,3 @@
-/* global Coloris, bootstrap */
-
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -37,19 +34,10 @@ async function wizardForward (currentPage) {
   // Check if the wizard is ready to advance and perform the move
 
   if (currentPage === 'Welcome') {
-    const defName = document.getElementById('wizardDefinitionNameInput').value.trim()
-    if (defName !== '') {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'none'
-      exSetup.wizardGoTo('Languages')
-    } else {
-      document.getElementById('wizardDefinitionNameBlankWarning').style.display = 'block'
-    }
+    if (exSetup.wizardCheckDefinitionName()) exSetup.wizardGoTo('Languages')
   } else if (currentPage === 'Languages') {
-    if (document.getElementById('wizardLanguages').children.length > 0) {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'none'
+    if (exSetup.wizardCheckLanguages()) {
       exSetup.wizardGoTo('ImportOptions')
-    } else {
-      document.getElementById('wizardLanguagesBlankWarning').style.display = 'block'
     }
   } else if (currentPage === 'ImportOptions') {
     if (document.getElementById('wizardMediaImportOptionsSingle').checked) {
@@ -97,7 +85,7 @@ async function wizardForward (currentPage) {
       for (const item of missingContent) {
         const col = document.createElement('div')
         col.classList = 'col-12 col-md-4'
-        col.innerHTML = item
+        col.textContent = item
         missingRow.appendChild(col)
       }
     }
@@ -226,15 +214,7 @@ async function wizardCreateDefinition () {
     })
   }
 
-  const uuid = exSetup.config.workingDefinition.uuid
-
-  await exSetup.saveDefinition(defName)
-  const result = await exCommon.getAvailableDefinitions('media_browser')
-  exSetup.populateAvailableDefinitions(result.definitions)
-  document.getElementById('availableDefinitionSelect').value = uuid
-
-  editDefinition(uuid)
-  exUtilities.hideModal('#setupWizardModal')
+  await exSetup.finishWizard(defName)
 }
 
 function onWizardMediaImport (files) {
@@ -261,12 +241,12 @@ function onWizardMediaImport (files) {
 
     if (mimetype === 'image' || mimetype === 'audio') {
       preview = document.createElement('img')
-      preview.src = exConfig.api + '/files/' + file + '/thumbnail'
+      preview.src = exCommon.config.api + '/files/' + file + '/thumbnail'
       preview.className = 'card-img-top'
       preview.alt = file
     } else if (mimetype === 'video') {
       preview = document.createElement('video')
-      preview.src = exConfig.api + '/files/' + file + '/thumbnail'
+      preview.src = exCommon.config.api + '/files/' + file + '/thumbnail'
       preview.className = 'card-img-top'
       preview.muted = true
       preview.loop = true
@@ -424,7 +404,7 @@ function editDefinition (uuid = '') {
   // Attractor
   const attractorSelect = document.getElementById('attractorSelect')
   if ((def?.attractor ?? '').trim() !== '') {
-    attractorSelect.innerHTML = def.attractor
+    attractorSelect.textContent = def.attractor
   } else {
     attractorSelect.innerHTML = 'Select file'
   }
@@ -447,9 +427,7 @@ function editDefinition (uuid = '') {
   exSetup.createAdvancedSlider(document.getElementById('lightboxCreditHeightSlider'), def?.style?.layout?.lightbox_credit_height)
 
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background)
-  exSetup.updateColorPickers(def?.style?.color ?? {})
-  exSetup.updateAdvancedFontPickers(def?.style?.font ?? {})
-  exSetup.updateTextSizeSliders(def?.style?.text_size ?? {})
+  exSetup.showDefinitionStyle(def)
 
   // Set up any existing languages and tabs
   // In Ex5.3, we added the language_order field. If it doesn't exist
@@ -521,14 +499,8 @@ function rebuildItemList () {
 
   for (const uuid of def.content_order) {
     const itemDef = def.content[uuid]
-    const itemLangDef = def.languages[defaultLang].content[uuid]
-
-    let itemName
-    if ((itemLangDef?.title ?? '') !== '') {
-      itemName = exMarkdown.formatText(itemLangDef.title, { string: true, removeParagraph: true })
-    } else if ((itemDef?.filename ?? '') !== '') {
-      itemName = itemDef.filename
-    } else itemName = 'New Item'
+    // A definition can have items but no languages, if its last language was deleted
+    const itemLangDef = def.languages?.[defaultLang]?.content?.[uuid]
 
     const col = document.createElement('div')
     col.classList = 'col'
@@ -539,7 +511,11 @@ function rebuildItemList () {
     button.addEventListener('click', () => {
       editItem(uuid)
     })
-    button.innerHTML = itemName
+    if ((itemLangDef?.title ?? '') !== '') {
+      button.innerHTML = exMarkdown.formatText(itemLangDef.title, { string: true, removeParagraph: true })
+    } else if ((itemDef?.filename ?? '') !== '') {
+      button.textContent = itemDef.filename
+    } else button.textContent = 'New Item'
 
     col.appendChild(button)
     itemsList.appendChild(col)
@@ -693,14 +669,14 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = exConfig.api + '/files/' + itemDef.filename + '/thumbnail'
+    preview.src = exCommon.config.api + '/files/' + itemDef.filename + '/thumbnail'
   }
 
   // Optional thumbnail
   if (itemDef.custom_thumbnail && itemDef.custom_thumbnail !== '') {
     // Show preview
     thumbImageTPreview.style.display = 'block'
-    thumbImageTPreview.src = exConfig.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
+    thumbImageTPreview.src = exCommon.config.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
   }
 
   // Build nav to edit title, caption, credit in each language
@@ -719,7 +695,7 @@ function editItem (itemUUID) {
     tabButton.setAttribute('data-bs-target', '#editItemContent_' + code)
     tabButton.setAttribute('type', 'button')
     tabButton.setAttribute('role', 'tab')
-    tabButton.innerHTML = exLang.getLanguageDisplayName(code, true)
+    tabButton.textContent = exLang.getLanguageDisplayName(code, true)
     nav.appendChild(tabButton)
 
     // Create corresponding pane
@@ -741,7 +717,7 @@ function editItem (itemUUID) {
 
       const label = document.createElement('label')
       label.classList = 'form-label'
-      label.innerHTML = field.charAt(0).toUpperCase() + field.slice(1)
+      label.textContent = field.charAt(0).toUpperCase() + field.slice(1)
       col.appendChild(label)
 
       const commandBar = document.createElement('div')
@@ -750,7 +726,7 @@ function editItem (itemUUID) {
       const input = document.createElement('div')
       col.appendChild(input)
 
-      const editor = new exMarkdown.ExhibiteraMarkdownEditor({
+      exMarkdown.createMarkdownEditor({
         content: exSetup.config.workingDefinition.languages?.[code]?.content?.[itemUUID]?.[field] ?? '',
         editorDiv: input,
         commandDiv: commandBar,
@@ -1070,7 +1046,9 @@ async function checkContentExists () {
     missingContentListDiv.style.display = 'block'
 
     for (const file of missingContent) {
-      missingContentList.innerHTML += `<li>${file}</li>`
+      const li = document.createElement('li')
+      li.textContent = file
+      missingContentList.appendChild(li)
     }
   }
 }
@@ -1141,7 +1119,9 @@ async function onBulkImportFileUpload (ev) {
     bulkUploadMissingContentDiv.style.display = 'block'
     bulkUploadMissingContent.innerText = ''
     for (const file of missingFiles) {
-      bulkUploadMissingContent.innerHTML += `<li>${file}</li>`
+      const li = document.createElement('li')
+      li.textContent = file
+      bulkUploadMissingContent.appendChild(li)
     }
   }
 }
@@ -1203,16 +1183,7 @@ exCommon.config.helperAddress = window.location.origin
 // Wizard
 
 // Connect the forward and back buttons
-Array.from(document.querySelectorAll('.wizard-forward')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardForward(el.getAttribute('data-current-page'))
-  })
-})
-Array.from(document.querySelectorAll('.wizard-back')).forEach((el) => {
-  el.addEventListener('click', () => {
-    wizardBack(el.getAttribute('data-current-page'))
-  })
-})
+exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardMediaImportButton').addEventListener('click', () => {
   exFileSelect.createFileSelectionModal({
@@ -1321,7 +1292,7 @@ document.getElementById('attractorSelect').addEventListener('click', (event) => 
   exFileSelect.createFileSelectionModal({ filetypes: ['image', 'video'], multiple: false })
     .then((files) => {
       if (files.length === 1) {
-        event.target.innerHTML = files[0]
+        event.target.textContent = files[0]
         event.target.setAttribute('data-filename', files[0])
         onAttractorFileChange()
       }
@@ -1344,7 +1315,7 @@ document.getElementById('loopResultsCheckbox').addEventListener('change', (event
   exSetup.previewDefinition(true)
 })
 
-document.getElementById('addItemButton').addEventListener('click', addItem)
+document.getElementById('addItemButton').addEventListener('click', () => addItem())
 document.getElementById('addItemAfterCurrentButton').addEventListener('click', () => {
   const currentItem = document.getElementById('editPane').dataset.uuid
   addItem({}, currentItem)
@@ -1386,7 +1357,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = exConfig.api + '/files/' + files[0] + '/thumbnail'
+        preview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
 
         exSetup.previewDefinition(true)
       })
@@ -1408,7 +1379,7 @@ for (const id of ['editItemThumbnailSelect', 'editItemThumbPreviewImage']) {
 
         const thumbImageTPreview = document.getElementById('editItemThumbPreviewImage')
         thumbImageTPreview.style.display = 'block'
-        thumbImageTPreview.src = exConfig.api + '/files/' + files[0] + '/thumbnail'
+        thumbImageTPreview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
         exSetup.previewDefinition(true)
       })
   })
@@ -1439,18 +1410,6 @@ document.getElementById('numColsSelect').addEventListener('change', (event) => {
   exSetup.updateWorkingDefinition(['style', 'layout', 'num_columns'], parseInt(event.target.value))
   exSetup.previewDefinition(true)
 })
-// document.getElementById('imageHeightSlider').addEventListener('input', (event) => {
-//   exSetup.updateWorkingDefinition(['style', 'layout', 'image_height'], parseInt(event.target.value))
-//   exSetup.previewDefinition(true)
-// })
-// document.getElementById('titleHeightSlider').addEventListener('input', (event) => {
-//   exSetup.updateWorkingDefinition(['style', 'layout', 'title_height'], parseInt(event.target.value))
-//   exSetup.previewDefinition(true)
-// })
-// document.getElementById('cornerRadiusSlider').addEventListener('input', (event) => {
-//   exSetup.updateWorkingDefinition(['style', 'layout', 'corner_radius'], parseInt(event.target.value))
-//   exSetup.previewDefinition(true)
-// })
 document.getElementById('imageShapeSelect').addEventListener('change', (event) => {
   exSetup.updateWorkingDefinition(['style', 'layout', 'thumbnail_shape'], event.target.value)
   exSetup.previewDefinition(true)
@@ -1472,27 +1431,11 @@ Array.from(document.querySelectorAll('.lightbox-slider')).forEach((el) => {
 })
 
 // Style fields
-document.querySelectorAll('.coloris').forEach((element) => {
-  element.addEventListener('change', function () {
-    const value = this.value.trim()
-    const property = this.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'color', property], value)
-    exSetup.previewDefinition(true)
-  })
-})
-document.getElementById('manageFontsButton').addEventListener('click', (event) => {
-  exFileSelect.createFileSelectionModal({ filetypes: ['otf', 'ttf', 'woff', 'woff2'], manage: true })
-    .then(exSetup.refreshAdvancedFontPickers)
-})
+exSetup.connectColorInputs()
+exSetup.connectFontManager()
 
 // Text size fields
-Array.from(document.querySelectorAll('.text-size-slider')).forEach((el) => {
-  el.addEventListener('input', (event) => {
-    const property = event.target.getAttribute('data-property')
-    exSetup.updateWorkingDefinition(['style', 'text_size', property], parseFloat(event.target.value))
-    exSetup.previewDefinition(true)
-  })
-})
+exSetup.connectTextSizeSliders()
 
 // Populate available languages
 exLang.createLanguagePicker(document.getElementById('language-picker'), {
@@ -1530,12 +1473,12 @@ exSetup.configure({
         titleColor: '#f5f5f0'
       },
       font: {
-        Lightbox_caption: '/_fonts/OpenSans-Regular.ttf',
-        Lightbox_credit: '/_fonts/OpenSans-LightItalic.ttf',
-        Lightbox_title: '/_fonts/OpenSans-Bold.ttf',
-        Title: '/_fonts/OpenSans-Bold.ttf',
-        filter_label: '/_fonts/OpenSans-Bold.ttf',
-        filter_text: '/_fonts/OpenSans-Regular.ttf'
+        Lightbox_caption: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        Lightbox_credit: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 200, wdth: 100 } },
+        Lightbox_title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        Title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        filter_label: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
+        filter_text: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
       },
       layout: {},
       text_size: {}

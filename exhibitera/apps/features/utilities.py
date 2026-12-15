@@ -3,6 +3,7 @@ import copy
 import ctypes
 import errno
 import getpass
+import logging
 import os
 import psutil
 import shutil
@@ -49,12 +50,25 @@ def get_system_stats() -> dict[str, Union[int, float]]:
 
 
 def load_configuration() -> bool:
-    """Load config.json and set up Exhibitera Apps based on its contents."""
+    """Load config.json and set up Exhibitera Apps based on its contents.
+
+    If config.json can't be read, as after a typo in a hand edit, use the last working configuration
+    instead, so the exhibit keeps running rather than showing first-time setup.
+    """
 
     defaults_path = ex_files.get_path(["configuration", "config.json"], user_file=True)
     apps_config.defaults = ex_files.load_json(defaults_path)
 
-    if apps_config.defaults["system"].get("debug", False) is True and sys.platform == "win32":
+    if not isinstance(apps_config.defaults, dict):
+        apps_config.defaults = restore_last_working_configuration(defaults_path)
+    if apps_config.defaults is None:
+        # Missing config.json, or no working copy to use
+        return False
+
+    system = apps_config.defaults.setdefault("system", {})
+    system.setdefault("remote_display", True)
+
+    if system.get("debug", False) is True and sys.platform == "win32":
         # If we're in debug mode on Windows, attach a command prompt
 
         # Check if we already have a console; if not, create one
@@ -65,18 +79,51 @@ def load_configuration() -> bool:
             sys.stdout = open("CONOUT$", "w")
             sys.stderr = open("CONOUT$", "w")
 
-    if apps_config.defaults is None:
-        return False
+    ex_utilities.set_debug_logging(system.get("debug", False) is True)
 
     if "smart_restart" in apps_config.defaults:
         apps_config.smart_restart["mode"] = apps_config.defaults["smart_restart"]["state"]
         apps_config.smart_restart["interval"] = float(apps_config.defaults["smart_restart"]["interval"])
         apps_config.smart_restart["threshold"] = float(apps_config.defaults["smart_restart"]["threshold"])
-    if "active_hours" in apps_config.defaults["system"]:
-        apps_config.smart_restart["active_hours_start"] = apps_config.defaults["system"]["active_hours"]["start"]
-        apps_config.smart_restart["active_hours_end"] = apps_config.defaults["system"]["active_hours"]["end"]
+    if "active_hours" in system:
+        apps_config.smart_restart["active_hours_start"] = system["active_hours"]["start"]
+        apps_config.smart_restart["active_hours_end"] = system["active_hours"]["end"]
 
+    save_working_copy(apps_config.defaults)
     return True
+
+
+def save_working_copy(defaults: dict[str, Any]):
+    """Save the given configuration as config.json.backup.
+
+    Call this only with a configuration that loaded or saved successfully. It's used in place of config.json
+    if that file later can't be read.
+    """
+
+    ex_files.write_json(defaults, ex_files.get_path(["configuration", "config.json.backup"], user_file=True))
+
+
+def restore_last_working_configuration(defaults_path: str) -> dict[str, Any] | None:
+    """Replace an unreadable config.json with the last working configuration and return it.
+
+    The unreadable file is kept as config.json.invalid so staff can see what went wrong. Return None if
+    config.json is missing, since that means Apps should run first-time setup, or if there is no working copy.
+    """
+
+    if not os.path.exists(defaults_path):
+        # Deleting config.json is how staff reset Apps, so start first-time setup
+        return None
+
+    backup = ex_files.load_json(ex_files.get_path(["configuration", "config.json.backup"], user_file=True))
+    if not isinstance(backup, dict):
+        return None
+
+    invalid_path = defaults_path + ".invalid"
+    shutil.copyfile(defaults_path, invalid_path)
+    ex_files.write_json(backup, defaults_path)
+    logging.error("config.json could not be read, so Apps is using its last working configuration. "
+                  "The unreadable file was saved as %s", invalid_path)
+    return backup
 
 
 def update_configuration(data: dict[str, Any], cull: bool = False):
@@ -107,7 +154,9 @@ def update_configuration(data: dict[str, Any], cull: bool = False):
 
     apps_config.defaults = new_defaults
     defaults_path = ex_files.get_path(["configuration", "config.json"], user_file=True)
-    ex_files.write_json(apps_config.defaults, defaults_path)
+    success, _ = ex_files.write_json(apps_config.defaults, defaults_path)
+    if success:
+        save_working_copy(apps_config.defaults)
 
     if ex_config.debug:
         print("apps_utilities.update_defaults: update written.")
@@ -202,7 +251,7 @@ def handle_missing_defaults_file():
             user = input('Username: ').strip()
             password = getpass.getpass(prompt="Password: ")
             try:
-                result = requests.post(f"http://{ip}:{port}/user/login", json={"credentials": (user, password)}).json()
+                result = requests.post(f"http://{ip}:{port}{ex_config.api}/user/login", json={"credentials": (user, password)}).json()
 
                 if result.get("success", False) is True:
                     # Check if user has required permission
@@ -239,18 +288,6 @@ def handle_missing_defaults_file():
     defaults["system"]["port"] = int(port_to_use)
 
     if defaults["system"]["standalone"] is False:
-        command_line_setup_print_gui()
-        print("--- Component Details ---")
-        print("")
-        print(" Since we're using Hub, we need to identify this component. Each app")
-        print("instance needs an ID, which uniquely identifies this component.")
-        print("A good ID might be something like 'Sports Intro Video'.")
-
-        this_id = ""
-        while this_id == "":
-            this_id = input("Enter ID: ").strip()
-        defaults["app"]["id"] = this_id
-
         command_line_setup_print_gui()
 
         print("--- Screenshots ---")

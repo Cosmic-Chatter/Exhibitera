@@ -17,7 +17,7 @@ exCommon.config.exhibiteraAppID = 'none'
 exCommon.config.debug = true
 exCommon.config.helperAddress = window.location.origin
 
-exCommon.askForDefaults()
+exCommon.askForDefaults(false) // This page opens the definition's app itself, below
   .then(() => {
     if (exCommon.config.definitionUUID !== '') {
       exCommon.loadDefinition(exCommon?.config?.definitionUUID)
@@ -36,7 +36,7 @@ exCommon.askForDefaults()
       // Using Hub
       document.getElementById('standaloneWelcome').style.display = 'none'
       document.getElementById('hubWelcome').style.display = 'block'
-      document.getElementById('hubAddress').innerHTML = exCommon.config.serverAddress
+      document.getElementById('hubAddress').textContent = exCommon.config.serverAddress
 
       exCommon.sendPing()
       setInterval(exCommon.sendPing, 5000)

@@ -1,6 +1,5 @@
 /* global bootstrap textFit */
 
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -66,9 +65,9 @@ function createCard (obj) {
 
   const iconWidth = String(Math.round(window.innerWidth * window.devicePixelRatio / numCols))
 
-  const thumb = exCommon.config.helperAddress + exConfig.api + '/files/' + thumbName + '/thumbnail/' + iconWidth + '?force_image=true'
+  const thumb = exCommon.config.helperAddress + exCommon.config.api + '/files/' + thumbName + '/thumbnail/' + iconWidth + '?force_image=true'
 
-  const title = exMarkdown.formatText(def.languages?.[currentLang]?.content?.[obj.uuid]?.title ?? '', { string: true, removeParagraph: true })
+  const title = def.languages?.[currentLang]?.content?.[obj.uuid]?.title ?? ''
 
   const col = document.createElement('div')
   col.classList = 'cardCol col align-items-center justify-content-center d-flex'
@@ -138,7 +137,7 @@ function createCard (obj) {
 
     titleSpan = document.createElement('div')
     titleSpan.classList = 'cardTitle'
-    titleSpan.innerHTML = title
+    titleSpan.innerHTML = exMarkdown.formatText(title, { string: true, removeParagraph: true })
     titleCol.appendChild(titleSpan)
   }
 
@@ -184,7 +183,7 @@ function populateFilterOptions (order, filters) {
 
     const label = document.createElement('label')
     label.classList = 'form-label filter-label'
-    label.innerHTML = details.display_name
+    label.textContent = details.display_name
     label.setAttribute('for', 'filterSelect_' + uuid)
     div.appendChild(label)
 
@@ -284,7 +283,7 @@ function _populateResultsRow (currentKey) {
 
     // Iterate through the matches to make sure we've matched on every filter
     let totalMathces = 0
-    for (const [matchKey, matchValue] of Object.entries(filterMathces)) {
+    for (const matchValue of Object.values(filterMathces)) {
       if (matchValue === 1) totalMathces += 1
     }
     if (totalMathces === filters.length) filteredData.push(item)
@@ -344,10 +343,9 @@ function displayMedia (uuid) {
   const def = exCommon.config.definition
   const obj = def.content[uuid]
 
-  const title = exMarkdown.formatText(def.languages?.[currentLang].content?.[uuid]?.title ?? '', { string: true, removeParagraph: true })
-
-  const caption = exMarkdown.formatText(def.languages?.[currentLang].content?.[uuid]?.caption ?? '', { string: true, removeParagraph: true })
-  const credit = exMarkdown.formatText(def.languages?.[currentLang].content?.[uuid]?.credit ?? '', { string: true, removeParagraph: true })
+  const title = def.languages?.[currentLang].content?.[uuid]?.title ?? ''
+  const caption = def.languages?.[currentLang].content?.[uuid]?.caption ?? ''
+  const credit = def.languages?.[currentLang].content?.[uuid]?.credit ?? ''
 
   showMediaInLightbox(obj.filename, { title, caption, credit, thumbnail: obj?.custom_thumbnail })
 }
@@ -355,7 +353,7 @@ function displayMedia (uuid) {
 function updateParser (update) {
   // Read updates specific to the media browser
 
-  if (update?.permissions?.audio) {
+  if (update?.permissions != null && 'audio' in update.permissions) {
     document.getElementById('mediaLightboxVideo').muted = !update.permissions.audio
     document.getElementById('mediaLightboxAudio').muted = !update.permissions.audio
   }
@@ -463,20 +461,15 @@ function loadDefinition (def) {
   // Font
 
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--Header-font', 'Header-default')
-  root.style.setProperty('--Title-font', 'Title-default')
-  root.style.setProperty('--Lightbox_title-font', 'Lightbox_title-default')
-  root.style.setProperty('--Lightbox_caption-font', 'Lightbox_caption-default')
-  root.style.setProperty('--Lightbox_credit-font', 'Lightbox_credit-default')
-  root.style.setProperty('--filter_label-font', 'filter_label-default')
-  root.style.setProperty('--filter_text-font', 'filter_text-default')
+  root.style.setProperty('--Header-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Title-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Lightbox_title-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Lightbox_caption-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--Lightbox_credit-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--filter_label-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--filter_text-font', 'var(--font-stack-sans)')
 
-  // Then, apply the definition settings
-  for (const key of Object.keys(def.style.font)) {
-    const font = new FontFace(key, 'url(' + encodeURI(def.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  }
+  exCommon.configureFonts(def?.style?.font)
 
   // Text size settings
 
@@ -537,7 +530,7 @@ function showAttractor () {
 
   const attractorOverlay = document.getElementById('attractorOverlay')
 
-  exCommon.config.currentInteraction = false
+  exCommon.endInteraction()
   if (attractorAvailable) {
     if (attractorType === 'video') {
       document.getElementById('attractorVideo').play()
@@ -570,7 +563,6 @@ function hideAttractor () {
     if (attractorType === 'video') {
       document.getElementById('attractorVideo').pause()
     }
-    exCommon.config.currentInteraction = true
     resetActivityTimer()
   }, 400)
 }
@@ -601,10 +593,10 @@ function showMediaInLightbox (media, details = {}) {
   const titleDiv = document.getElementById('mediaLightboxTitle')
   const captionDiv = document.getElementById('mediaLightboxCaption')
   const creditDiv = document.getElementById('mediaLightboxCredit')
-  titleDiv.innerHTML = details?.title ?? ''
-
-  captionDiv.innerHTML = details?.caption ?? ''
-  creditDiv.innerHTML = details?.credit ?? ''
+  // The title, caption and credit are Markdown
+  titleDiv.innerHTML = exMarkdown.formatText(details?.title ?? '', { string: true, removeParagraph: true })
+  captionDiv.innerHTML = exMarkdown.formatText(details?.caption ?? '', { string: true, removeParagraph: true })
+  creditDiv.innerHTML = exMarkdown.formatText(details?.credit ?? '', { string: true, removeParagraph: true })
 
   // Load the media with a callback to fade it in when it is loaded
   const mimetype = exFiles.guessMimetype(media)
@@ -876,6 +868,7 @@ document.getElementById('previousPageButton').addEventListener('click', () => {
 document.getElementById('nextPageButton').addEventListener('click', () => {
   changePage('forward')
 })
+exCommon.trackInteractions()
 document.body.addEventListener('click', resetActivityTimer)
 document.getElementById('attractorOverlay').addEventListener('click', hideAttractor)
 document.getElementById('mediaLightboxImage').addEventListener('load', (e) => {

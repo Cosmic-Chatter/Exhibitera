@@ -3,7 +3,6 @@ in future Exhibitera versions. It is designed for third-party app developers.
 """
 
 # Standard modules
-import logging
 from typing import Any
 
 # Third-party modules
@@ -14,11 +13,6 @@ import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
 import exhibitera.apps.features.system as apps_system
 
-log_path: str = ex_files.get_path(["apps.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.INFO)
 
 router = APIRouter()
 
@@ -52,6 +46,10 @@ async def submit_raw_text(name: str,
 @router.get("/data/{name}/rawText")
 async def get_raw_text(name: str):
     """Load the given file and return the raw text."""
+
+    # Only files in the data folder. On Windows, a backslash in the name would reach other folders.
+    if not ex_files.filename_safe(name):
+        return {"success": False, "reason": "unsafe_filename", "text": ""}
 
     file_path = ex_files.get_path(["data", ex_files.with_extension(name, 'txt')], user_file=True)
     result, success, reason = ex_files.get_text(file_path)

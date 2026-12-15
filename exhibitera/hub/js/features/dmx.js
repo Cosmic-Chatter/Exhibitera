@@ -1,18 +1,21 @@
-import * as exUtilities from '../../../common/utilities.js'
-
-export function populateDMXScenesForInfoModal (scenes, helperURL) {
+export function populateDMXScenesForInfoModal (scenes, component, permission = 'view') {
   // Take an array of scenes and build an HTML representation for each scene.
+  // `component` is the ExhibitComponent that controls the scenes. A viewer sees the scenes but can't set them, as
+  // with definitions. Scenes are set on the component itself, so Hub can't refuse them.
+
+  const allowSet = permission === 'edit' || permission === 'edit_content'
 
   const container = document.getElementById('componentInfoModalDMXSceneList')
   container.innerHTML = ''
 
   for (const scene of scenes) {
     const col = document.createElement('div')
-    col.classList = 'col-6 col-sm-4 mt-2 handCursor dmx-entry'
+    col.classList = 'col-6 col-sm-4 mt-2 dmx-entry'
+    if (allowSet) col.classList.add('handCursor')
     col.addEventListener('click', (event) => {
-      exUtilities.makeRequest({
+      if (!allowSet) return
+      component.makeRequest({
         method: 'GET',
-        url: helperURL,
         endpoint: '/DMX/scene/' + scene.uuid + '/set'
       })
         .then((response) => {
@@ -37,7 +40,7 @@ export function populateDMXScenesForInfoModal (scenes, helperURL) {
     name.classList = 'col-12 bg-primary text-white rounded-top py-1 position-relative'
     name.setAttribute('id', 'DMXEntryName_' + scene.uuid)
     name.style.fontSize = '18px'
-    name.innerHTML = scene.name
+    name.textContent = scene.name
     row.appendChild(name)
   }
 }

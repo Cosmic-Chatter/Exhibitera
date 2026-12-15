@@ -1,9 +1,157 @@
 /* global bootstrap */
-import exConfig from '../../common/config.js'
 import * as exFiles from '../../common/files.js'
+import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from './exhibitera_app_common.js'
 
 let lastClickedSelectBox = null // For handling multiple selection on shift-click
+
+// Files uploaded while the page is open, with when. Their addresses include it, so browsers don't show a cached copy
+// of a file that was replaced.
+const fileVersions = {}
+
+function withVersion (url, file) {
+  return fileVersions[file] == null ? url : url + '?v=' + fileVersions[file]
+}
+
+function thumbnailURL (file) {
+  return withVersion(exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail/240', file)
+}
+
+function contentURL (file) {
+  return withVersion(exCommon.config.helperAddress + '/content/' + file, file)
+}
+
+// Whether to show thumbnails is remembered in this browser. If the browser blocks storage, they're shown.
+const SHOW_THUMBNAILS_KEY = 'exhibitera.fileSelect.showThumbnails'
+
+function rememberedShowThumbnails () {
+  try {
+    return localStorage.getItem(SHOW_THUMBNAILS_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+function rememberShowThumbnails (show) {
+  try {
+    localStorage.setItem(SHOW_THUMBNAILS_KEY, String(show))
+  } catch {
+    // The setting just won't be remembered
+  }
+}
+
+// Thumbnails load as they come into view, so a large library doesn't load every thumbnail at once
+let thumbnailObserver = null
+const thumbnailLoaders = new WeakMap()
+
+function loadWhenShown (element, load) {
+  // Call load() once element is in view in the file list, or nearly so. Hidden elements wait until they're shown.
+
+  if (typeof IntersectionObserver === 'undefined') {
+    load()
+    return
+  }
+  if (thumbnailObserver == null) {
+    thumbnailObserver = new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        observer.unobserve(entry.target)
+        thumbnailLoaders.get(entry.target)?.()
+        thumbnailLoaders.delete(entry.target)
+      }
+    }, {
+      // Start a little before they're reached
+      root: document.getElementById('exFileSelectModalFileList').parentElement,
+      rootMargin: '300px'
+    })
+  }
+  thumbnailLoaders.set(element, load)
+  thumbnailObserver.observe(element)
+}
+
+function stopLoadingThumbnails () {
+  // Stop waiting to load the thumbnails of rows that have been removed
+
+  thumbnailObserver?.disconnect()
+}
+
+// How the list of files can be sorted. The choice is remembered in this browser.
+const FILE_SORTS = [
+  { value: 'name', label: 'Name (A–Z)' },
+  { value: 'name-reverse', label: 'Name (Z–A)' },
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'largest', label: 'Largest first' },
+  { value: 'smallest', label: 'Smallest first' },
+  { value: 'type', label: 'Type' }
+]
+const SORT_KEY = 'exhibitera.fileSelect.sort'
+const TYPE_ORDER = ['image', 'video', 'audio', 'font', 'model', 'spreadsheet']
+
+function rememberedSort () {
+  try {
+    return localStorage.getItem(SORT_KEY) ?? 'name'
+  } catch {
+    return 'name'
+  }
+}
+
+function rememberSort (sort) {
+  try {
+    localStorage.setItem(SORT_KEY, sort)
+  } catch {
+    // The sort just won't be remembered
+  }
+}
+
+function compareFiles (a, b, sort) {
+  // Compare two files' details for the given sort. Ties are in order of name.
+
+  // Numbers in order, so photo2 comes before photo10, ignoring case
+  const byName = String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' }) ||
+    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  const typeIndex = (file) => {
+    const index = TYPE_ORDER.indexOf(exFiles.guessMimetype(String(file.name)))
+    return index === -1 ? TYPE_ORDER.length : index
+  }
+
+  let result = 0
+  if (sort === 'name-reverse') return -byName
+  else if (sort === 'newest') result = (b.modified ?? 0) - (a.modified ?? 0)
+  else if (sort === 'oldest') result = (a.modified ?? 0) - (b.modified ?? 0)
+  else if (sort === 'largest') result = (b.size ?? 0) - (a.size ?? 0)
+  else if (sort === 'smallest') result = (a.size ?? 0) - (b.size ?? 0)
+  else if (sort === 'type') result = typeIndex(a) - typeIndex(b)
+  return result || byName
+}
+
+function currentSort () {
+  return document.getElementById('exFileSelectModalSortSelect')?.value || 'name'
+}
+
+function sortFileList () {
+  // Put the listed files in the chosen order. The rows are moved, not rebuilt, so their thumbnails stay loaded.
+
+  const fileList = document.getElementById('exFileSelectModalFileList')
+  const sort = currentSort()
+  const rows = Array.from(fileList.children).map((row) => ({ row, details: JSON.parse(row.getAttribute('data-details')) }))
+  rows.sort((a, b) => compareFiles(a.details, b.details, sort))
+  fileList.append(...rows.map(({ row }) => row))
+}
+
+const CONNECTION_PROBLEM = 'Check the connection to Apps and try again.'
+
+function showProblem (message) {
+  // Tell the person something they tried didn't work
+
+  const alert = document.getElementById('exFileSelectModalError')
+  alert.textContent = message
+  alert.style.display = 'block'
+}
+
+function clearProblem () {
+  document.getElementById('exFileSelectModalError').style.display = 'none'
+}
 
 export function createFileSelectionModal (userOptions) {
   // Build a standard Exhibitera file selection modal
@@ -45,8 +193,14 @@ export function createFileSelectionModal (userOptions) {
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <div class="row mb-2">
-              <div class='col-4 col-sm-3 col-md-2'>
+            <div id="exFileSelectModalError" class="alert alert-danger py-2" role="alert" style="display: none;"></div>
+            <div id="exFileSelectModalInUseWarning" class="alert alert-warning py-2" role="alert" style="display: none;">
+              <div id="exFileSelectModalInUseMessage"></div>
+              <ul id="exFileSelectModalInUseList" class="mb-2"></ul>
+              <div id="exFileSelectModalInUseActions"></div>
+            </div>
+            <div class="row mb-2 gy-2">
+              <div class='col-6 col-md-2'>
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" value="" id="exFileSelectModalThumbnailCheckbox" checked>
                   <label class="form-check-label" for="exFileSelectModalThumbnailCheckbox">
@@ -54,7 +208,7 @@ export function createFileSelectionModal (userOptions) {
                   </label>
                 </div>
               </div>
-              <div class='col-4 col-sm-3 col-md-2'>
+              <div class='col-6 col-md-2'>
                 <div id="selectAllCol" class="dropdown">
                   <button class="btn btn-sm btn-primary w-100 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                     Multiple
@@ -66,7 +220,10 @@ export function createFileSelectionModal (userOptions) {
                   </ul>
                 </div>
               </div>
-              <div class="col-4 col-sm-6 col-md-4 offset-md-3 offset-lg-4">
+              <div class="col-5 col-md-3 offset-md-1">
+                <select id="exFileSelectModalSortSelect" class="form-select form-select-sm" aria-label="Sort"></select>
+              </div>
+              <div class="col-7 col-md-4">
               <div class="input-group input-group-sm">
                 <input id="exFileSelectModalSearchField" type="text" placeholder="Search" class="form-control" aria-label="Search">
               </div>
@@ -91,9 +248,10 @@ export function createFileSelectionModal (userOptions) {
                   </div>
                 </div>
                 <div class='col-6 col-md-12 mt-2 text-center h6' style="word-wrap: break-word">
-                  <div style="height: 60px; overflow-y: auto;">
+                  <div style="height: 80px; overflow-y: auto;">
                     <div id="exFileSelectModalFilePreviewFilename" ></div>
                     <div id="exFileSelectModalFilePreviewFilesize" class="text-secondary mt-1 small"></div>
+                    <div id="exFileSelectModalFilePreviewModified" class="text-secondary small"></div>
                   </div>
                   <div id="exFileSelectModalFilePreviewEditContainer" class='row align-items-center'>
                     <div class='col-12'>
@@ -171,8 +329,24 @@ export function createFileSelectionModal (userOptions) {
     `
     document.body.appendChild(modal)
 
+    // Sort menu. Sorting by type only helps when more than one type can be listed.
+    const sortSelect = document.getElementById('exFileSelectModalSortSelect')
+    for (const sort of FILE_SORTS) {
+      if (sort.value === 'type' && options.filetypes.length === 1) continue
+      sortSelect.appendChild(new Option(sort.label, sort.value))
+    }
+    sortSelect.value = rememberedSort()
+    if (sortSelect.value === '') sortSelect.value = 'name' // The remembered sort isn't offered here
+    sortSelect.addEventListener('change', () => {
+      rememberSort(sortSelect.value)
+      sortFileList()
+      document.getElementById('exFileSelectModalFileList').parentElement.scrollTop = 0
+    })
+
     // Thumbnails checkbox
+    document.getElementById('exFileSelectModalThumbnailCheckbox').checked = rememberedShowThumbnails()
     document.getElementById('exFileSelectModalThumbnailCheckbox').addEventListener('change', (event) => {
+      rememberShowThumbnails(event.target.checked)
       modal.querySelectorAll('.const-file-thumb-container').forEach((el) => {
         if (event.target.checked === true) {
           el.style.display = 'block'
@@ -256,8 +430,10 @@ export function createFileSelectionModal (userOptions) {
     // Download multiple
     document.getElementById('exFileSelectModalDownloadMultipleButtonCol').addEventListener('click', downloadMultipleFiles)
 
-    // Choose button
-    document.getElementById('exFileSelectModalChooseButton').addEventListener('click', () => {
+    // Choose button. It's disabled until a file is selected.
+    const chooseButton = document.getElementById('exFileSelectModalChooseButton')
+    chooseButton.disabled = true
+    chooseButton.addEventListener('click', () => {
       modal.querySelectorAll('.const-file-selected').forEach((el) => {
         selectedFiles.push(el.getAttribute('data-filename'))
       })
@@ -265,11 +441,21 @@ export function createFileSelectionModal (userOptions) {
     },
     { once: true })
 
+    // Enter chooses the selected files, except where it already does something: in a field, or on a button or link
+    modal.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.target.closest('input, textarea, select, button, a') != null) return
+      if (options.manage === true || chooseButton.disabled) return
+      event.preventDefault()
+      chooseButton.click()
+    })
+
     modal.addEventListener('hidden.bs.modal', () => {
       // If we dismiss the modal in any way other than clicking the Choose button,
       // return no files.
 
       // Destroy the modal
+      stopLoadingThumbnails()
+      thumbnailObserver = null
       const modal = document.getElementById('exFileSelectModal')
       modal.parentElement.removeChild(modal)
 
@@ -446,6 +632,7 @@ function populateComponentContent (options) {
   })
     .then((result) => {
       _populateComponentContent(result, options)
+      filterComponentContent(document.getElementById('exFileSelectModalSearchField').value)
       previewFile({})
     })
 }
@@ -462,9 +649,12 @@ function _populateComponentContent (fileDict, options) {
   } else fileDirectory = fileDict.static_details
 
   // Alphabetize the list
-  const fileList = fileDirectory.sort(function (a, b) { return a.name.localeCompare(b.name) })
+  const fileList = [...fileDirectory].sort((a, b) => compareFiles(a, b, currentSort()))
 
-  // Clear any existing files
+  // Clear any existing files, but keep the ones selected selected
+  const wasSelected = new Set(Array.from(fileRow.querySelectorAll('.const-file-select-box.const-file-selected'))
+    .map((box) => box.getAttribute('data-filename')))
+  stopLoadingThumbnails()
   fileRow.innerHTML = ''
   const showThumbs = document.getElementById('exFileSelectModalThumbnailCheckbox').checked
 
@@ -494,7 +684,7 @@ function _populateComponentContent (fileDict, options) {
         </center>
       </div>
       <div class='col-3 ps-1 const-file-thumb-container'></div>
-      <div class='col-8 my-auto const-file-name'></div>
+      <div class='col-8 my-auto d-flex const-file-name'></div>
     `
     fileRow.appendChild(entry)
 
@@ -520,10 +710,22 @@ function _populateComponentContent (fileDict, options) {
     // Checkbox
     const check = entry.querySelector('.const-file-select-box')
     check.setAttribute('data-filename', file)
+    if (wasSelected.has(file)) {
+      check.classList.add('const-file-selected', 'bg-success')
+      check.innerHTML = '✓'
+    }
 
     entry.addEventListener('click', (event) => {
       selectFile(check, options.multiple, event)
     })
+    if (options.manage === false) {
+      // Double-clicking chooses the file, along with any others already selected
+      entry.addEventListener('dblclick', () => {
+        // The double-click's two clicks can leave the file unselected, so select it again
+        if (!check.classList.contains('const-file-selected')) selectFile(check, options.multiple, {})
+        document.getElementById('exFileSelectModalChooseButton').click()
+      })
+    }
 
     // Thumbnail
     const thumbContainer = entry.querySelector('.const-file-thumb-container')
@@ -531,10 +733,12 @@ function _populateComponentContent (fileDict, options) {
     if (showThumbs === false) thumbContainer.style.display = 'none'
 
     // Filename
-    const filename = entry.querySelector('.const-file-name')
-    filename.innerHTML = shortenFilename(file)
-    filename.title = file
+    showFilename(entry.querySelector('.const-file-name'), file)
   })
+
+  // The file last clicked, for shift-click, was replaced
+  lastClickedSelectBox = null
+  selectionChanged()
 }
 
 function _populateThumbnail (file, thumbContainer) {
@@ -548,7 +752,7 @@ function _populateThumbnail (file, thumbContainer) {
 
   if (mimetype === 'image') {
     thumb = document.createElement('img')
-    thumb.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail/240'
+    loadWhenShown(thumbContainer, () => { thumb.src = thumbnailURL(file) })
   } else if (mimetype === 'video') {
     thumb = document.createElement('video')
     thumb.setAttribute('loop', true)
@@ -556,7 +760,7 @@ function _populateThumbnail (file, thumbContainer) {
     thumb.setAttribute('disablePictureInPicture', true)
     thumb.setAttribute('webkit-playsinline', true)
     thumb.setAttribute('playsinline', true)
-    thumb.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail/240'
+    loadWhenShown(thumbContainer, () => { thumb.src = thumbnailURL(file) })
   } else if (mimetype === 'audio') {
     thumb = document.createElement('img')
     thumb.src = exCommon.config.helperAddress + getDefaultAudioIcon()
@@ -574,8 +778,10 @@ function _populateThumbnail (file, thumbContainer) {
     thumbInner.innerHTML = 'AaBb123'
 
     const clearFontName = file.replaceAll('.', '').replaceAll(' ', '') + 'Preview'
-    const fontDef = new FontFace(clearFontName, 'url(' + encodeURI(exCommon.config.helperAddress + '/content/' + file) + ')')
-    document.fonts.add(fontDef)
+    loadWhenShown(thumbContainer, () => {
+      const fontDef = new FontFace(clearFontName, 'url(' + encodeURI(contentURL(file)) + ')')
+      document.fonts.add(fontDef)
+    })
     thumbInner.style.setProperty('Font-Family', clearFontName)
     thumbInner.style.fontSize = '25px'
     thumbInner.style.overflow = 'hidden'
@@ -590,13 +796,29 @@ function _populateThumbnail (file, thumbContainer) {
   thumb.style.objectFit = 'contain'
 }
 
-function shortenFilename (filename) {
-  // Shorten the given filename so it fits on one line
+const FILENAME_END_LENGTH = 8 // Characters before the extension that are always shown
 
-  if (filename.length > 30) {
-    return filename.substr(0, 15) + '...' + filename.substr(filename.length - 10, filename.length)
-  }
-  return filename
+function showFilename (element, filename) {
+  // Show the filename in element on one line. If it doesn't fit, the start of the name is cut short with an ellipsis,
+  // but its end and extension are always shown, since that's often what tells similar files apart.
+
+  const characters = Array.from(filename) // So emoji and other characters aren't split
+  let extensionStart = characters.lastIndexOf('.')
+  if (extensionStart <= 0) extensionStart = characters.length // No extension, or a name like ".hidden"
+  const endStart = Math.max(0, extensionStart - FILENAME_END_LENGTH)
+
+  const start = document.createElement('span')
+  start.classList = 'text-truncate'
+  start.textContent = characters.slice(0, endStart).join('')
+  const end = document.createElement('span')
+  end.classList = 'flex-shrink-0'
+  end.textContent = characters.slice(endStart).join('')
+  // Keep spaces where the name is split, which would otherwise be dropped
+  start.style.whiteSpace = 'pre'
+  end.style.whiteSpace = 'pre'
+
+  element.replaceChildren(start, end)
+  element.title = filename
 }
 
 function previewFile (fileDetails) {
@@ -612,14 +834,17 @@ function previewFile (fileDetails) {
   const aud = document.getElementById('exFileSelectModalFilePreviewAudio')
   const font = document.getElementById('exFileSelectModalFilePreviewFont')
 
-  document.getElementById('exFileSelectModalFilePreviewFilename').innerHTML = file
-  document.getElementById('exFileSelectModalFilePreviewFilesize').innerHTML = fileDetails.size_text
+  document.getElementById('exFileSelectModalFilePreviewFilename').textContent = file
+  document.getElementById('exFileSelectModalFilePreviewFilesize').textContent = fileDetails.size_text
+  document.getElementById('exFileSelectModalFilePreviewModified').textContent = fileDetails.modified == null
+    ? ''
+    : 'Changed ' + new Date(fileDetails.modified * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   document.getElementById('exFileSelectModalFilePreview').setAttribute('data-filename', file)
 
-  // Configure downlaod button
+  // Configure download button
 
   const download = document.getElementById('exFileSelectModalDownloadFileButton')
-  download.href = exCommon.config.helperAddress + '/content/' + file
+  download.href = contentURL(file)
   download.download = file
 
   const mimetype = exFiles.guessMimetype(file)
@@ -629,19 +854,19 @@ function previewFile (fileDetails) {
     vid.style.display = 'none'
     font.style.display = 'none'
     aud.parentElement.style.display = 'none'
-    img.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail/240'
+    img.src = thumbnailURL(file)
   } else if (mimetype === 'video') {
     img.style.display = 'none'
     vid.style.display = 'block'
     font.style.display = 'none'
     aud.parentElement.style.display = 'none'
-    vid.src = exCommon.config.helperAddress + exConfig.api + '/files/' + file + '/thumbnail/240'
+    vid.src = thumbnailURL(file)
   } else if (mimetype === 'audio') {
     img.style.display = 'none'
     vid.style.display = 'none'
     font.style.display = 'none'
     aud.parentElement.style.display = 'flex'
-    aud.src = exCommon.config.helperAddress + '/content/' + file
+    aud.src = contentURL(file)
   } else if (mimetype === 'model') {
     img.style.display = 'block'
     vid.style.display = 'none'
@@ -654,7 +879,7 @@ function previewFile (fileDetails) {
     aud.style.display = 'none'
     font.style.display = 'block'
 
-    const fontDef = new FontFace('fontPreview', 'url(' + encodeURI(exCommon.config.helperAddress + '/content/' + file) + ')')
+    const fontDef = new FontFace('fontPreview', 'url(' + encodeURI(contentURL(file)) + ')')
     document.fonts.add(fontDef)
     font.style.setProperty('Font-Family', 'fontPreview')
   } else if (mimetype === 'spreadsheet') {
@@ -777,16 +1002,18 @@ function selectFile (target, allowMultiple, clickEvent) {
   // Update last clicked reference
   lastClickedSelectBox = target
 
-  // Check if multiple files are selected and show/hide the delete multiple button
-  if (allowMultiple === true) {
-    if (document.querySelectorAll('.const-file-select-box.const-file-selected').length > 1) {
-      document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = 'block'
-      document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = 'block'
-    } else {
-      document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = 'none'
-      document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = 'none'
-    }
-  }
+  selectionChanged()
+}
+
+function selectionChanged () {
+  // Show the delete and download multiple buttons when more than one file is selected, and only allow choosing when
+  // at least one is.
+
+  const count = document.querySelectorAll('#exFileSelectModalFileList .const-file-select-box.const-file-selected').length
+  const display = count > 1 ? 'block' : 'none'
+  document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = display
+  document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = display
+  document.getElementById('exFileSelectModalChooseButton').disabled = count === 0
 }
 
 function selectAllFiles () {
@@ -798,9 +1025,7 @@ function selectAllFiles () {
     checkbox.classList.add('const-file-selected', 'bg-success')
     checkbox.innerHTML = '✓'
   })
-
-  document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = 'block'
-  document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = 'block'
+  selectionChanged()
 }
 
 function deselectAllFiles () {
@@ -812,6 +1037,7 @@ function deselectAllFiles () {
     checkbox.classList.remove('const-file-selected', 'bg-success')
     checkbox.innerHTML = ''
   })
+  selectionChanged()
 }
 
 function onUploadContentChange () {
@@ -837,7 +1063,7 @@ function onUploadContentChange () {
   if (fileInput.files.length === 1) {
     document.getElementById('exFileSelectModalUploadfilename').innerHTML = '1 file selected'
   } else {
-    document.getElementById('exFileSelectModalUploadfilename').innerHTML = String(fileInput.files.length) + ' files selected'
+    document.getElementById('exFileSelectModalUploadfilename').textContent = String(fileInput.files.length) + ' files selected'
   }
   if (collision) {
     document.getElementById('exFileSelectModalUploadOverwriteWarning').style.display = 'block'
@@ -852,6 +1078,7 @@ function uploadFile (options) {
   const fileInput = document.getElementById('exFileSelectModalUpload')
 
   document.getElementById('exFileSelectModalUploadOverwriteWarning').style.display = 'none'
+  clearProblem()
 
   if (fileInput.files[0] != null) {
     document.getElementById('exFileSelectModalUploadSubmitCol').style.display = 'none'
@@ -865,22 +1092,41 @@ function uploadFile (options) {
       formData.append('files', file)
     }
 
+    const uploadedNames = Array.from(fileInput.files).map((file) => file.name)
+
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', exCommon.config.helperAddress + exConfig.api + '/files/upload', true)
+    xhr.open('POST', exCommon.config.helperAddress + exCommon.config.api + '/files/upload', true)
 
     xhr.onreadystatechange = function () {
       if (this.readyState !== 4) return
-      if (this.status === 200) {
-        const response = JSON.parse(this.responseText)
+      document.getElementById('exFileSelectModalUploadProgressBarContainer').style.display = 'none'
 
-        if (response.success) {
-          document.getElementById('exFileSelectModalUploadProgressBarContainer').style.display = 'none'
-          document.getElementById('exFileSelectModalUploadfilename').innerHTML = 'Upload new'
-          populateComponentContent(options)
-        }
-      } else if (this.status === 422) {
-        console.log(JSON.parse(this.responseText))
+      let response = null
+      try {
+        response = JSON.parse(this.responseText)
+      } catch {
+        // Not a reply from Apps
       }
+      if (this.status !== 200 || response?.success !== true) {
+        // Keep the chosen files, so the upload can be tried again
+        document.getElementById('exFileSelectModalUploadSubmitCol').style.display = 'block'
+        showProblem("The files couldn't be uploaded. " + CONNECTION_PROBLEM)
+        return
+      }
+
+      document.getElementById('exFileSelectModalUploadfilename').innerHTML = 'Upload new'
+      const skipped = response.skipped ?? []
+      if (skipped.length === 1) {
+        showProblem(`This file wasn't uploaded because its name isn't allowed: ${skipped[0]}. Rename it and try again.`)
+      } else if (skipped.length > 1) {
+        showProblem(`These files weren't uploaded because their names aren't allowed: ${skipped.join(', ')}. Rename them and try again.`)
+      }
+
+      const uploaded = uploadedNames.filter((name) => !skipped.includes(name))
+      const version = Date.now()
+      for (const name of uploaded) fileVersions[name] = version
+      populateComponentContent(options)
+        .then(() => showUploadedFiles(uploaded, options))
     }
 
     xhr.upload.addEventListener('progress', function (evt) {
@@ -898,29 +1144,156 @@ function uploadFile (options) {
   }
 }
 
+function showUploadedFiles (filenames, options) {
+  // Select the files that were just uploaded and scroll the list to the first one. If only one file can be
+  // chosen, select just that first one, in place of any file already selected.
+
+  const fileList = document.getElementById('exFileSelectModalFileList')
+  const entries = Array.from(fileList.querySelectorAll('.const-file-entry'))
+    .filter((entry) => filenames.includes(entry.getAttribute('data-filename')))
+  if (entries.length === 0) return // The list doesn't show files of these types
+
+  // Show the uploads, even if the search would hide them
+  if (entries.some((entry) => entry.getAttribute('data-filtered-out') === 'true')) {
+    document.getElementById('exFileSelectModalSearchField').value = ''
+    filterComponentContent('')
+  }
+
+  if (!options.multiple) {
+    fileList.querySelectorAll('.const-file-select-box').forEach((box) => {
+      box.classList.remove('const-file-selected', 'bg-success')
+      box.innerHTML = ''
+    })
+  }
+  const toSelect = options.multiple ? entries : entries.slice(0, 1)
+  for (const entry of toSelect) {
+    const box = entry.querySelector('.const-file-select-box')
+    box.classList.add('const-file-selected', 'bg-success')
+    box.innerHTML = '✓'
+  }
+  lastClickedSelectBox = toSelect[0].querySelector('.const-file-select-box')
+  selectionChanged()
+
+  // With several files, show the first at the top so the others follow it
+  entries[0].scrollIntoView({ block: entries.length > 1 ? 'start' : 'nearest' })
+}
+
+function deleteFailed (files) {
+  showProblem((files.length === 1 ? "The file couldn't be deleted. " : "The files couldn't be deleted. ") + CONNECTION_PROBLEM)
+}
+
+function checkFileUsage (files) {
+  // Return a Promise resolving to the definitions that use each of the given files
+
+  return exCommon.makeHelperRequest({
+    method: 'POST',
+    endpoint: '/files/usage',
+    params: { files }
+  })
+    .then((result) => {
+      if (result?.success !== true) throw new Error('The files\' use couldn\'t be checked')
+      return result.usage ?? {}
+    })
+}
+
 function deleteFiles (files) {
-  // Delete the given files
+  // Delete the given files, but first check whether any definitions use them. If they do, ask before deleting.
+
+  clearProblem()
+  hideInUseWarning()
+  checkFileUsage(files)
+    .then((usage) => {
+      const unused = files.filter((file) => (usage[file] ?? []).length === 0)
+      if (unused.length === files.length) {
+        removeFiles(files)
+        return
+      }
+
+      const actions = [{ label: 'Delete anyway', style: 'btn-danger', run: () => removeFiles(files) }]
+      if (files.length > 1 && unused.length > 0) {
+        actions.push({ label: `Delete the ${unused.length} not in use`, style: 'btn-outline-danger', run: () => removeFiles(unused) })
+      }
+      actions.push({ label: "Don't delete", style: 'btn-secondary' })
+      showInUseWarning(files, usage, actions)
+    }, () => deleteFailed(files))
+}
+
+function showInUseWarning (files, usage, actions) {
+  // Say which definitions use the files, and offer the given actions. Each is { label, style, run }, and the
+  // warning closes when one is chosen.
+
+  const used = files.filter((file) => (usage[file] ?? []).length > 0)
+  const describe = (definition) => {
+    const app = exUtilities.appNameToDisplayName(definition.app)
+    return app === 'Unknown Component' ? definition.name : `${definition.name} (${app})`
+  }
+  let message
+  if (files.length === 1) message = `${files[0]} is used by these definitions, which will be left without it:`
+  else if (used.length === files.length) message = 'These files are used by definitions, which will be left without them:'
+  else message = 'Some of these files are used by definitions, which will be left without them:'
+  document.getElementById('exFileSelectModalInUseMessage').textContent = message
+
+  const list = document.getElementById('exFileSelectModalInUseList')
+  list.replaceChildren(...(files.length === 1
+    ? usage[files[0]].map(describe)
+    : used.map((file) => `${file}: ${usage[file].map(describe).join(', ')}`)
+  ).map((text) => {
+    const item = document.createElement('li')
+    item.textContent = text
+    return item
+  }))
+
+  document.getElementById('exFileSelectModalInUseActions').replaceChildren(...actions.map(({ label, style, run }) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.classList = `btn btn-sm ${style} me-1 mb-1`
+    button.textContent = label
+    button.addEventListener('click', () => {
+      hideInUseWarning()
+      run?.()
+    })
+    return button
+  }))
+  document.getElementById('exFileSelectModalInUseWarning').style.display = 'block'
+}
+
+function hideInUseWarning () {
+  document.getElementById('exFileSelectModalInUseWarning').style.display = 'none'
+  document.getElementById('exFileSelectModalInUseActions').replaceChildren()
+}
+
+function removeFiles (files) {
+  // Delete the given files from Apps
 
   const exFileSelectModal = document.getElementById('exFileSelectModal')
+  const failed = () => deleteFailed(files)
+  clearProblem()
+  if (files.length === 0) return
   exCommon.makeHelperRequest({
     method: 'POST',
     endpoint: '/files/delete',
     params: { file: files }
   })
     .then((result) => {
-      if (result?.success === true) {
-        for (const file of files) {
-          const entry = exFileSelectModal.querySelector(`.const-file-entry[data-filename="${file}"]`)
-          entry.parentElement.removeChild(entry)
-        }
-        previewFile({})
-        document.getElementById('exFileSelectModalFilePreview').dataset.filename = ''
+      if (result?.success !== true) {
+        failed()
+        return
       }
-    })
+      for (const file of files) {
+        const entry = exFileSelectModal.querySelector(`.const-file-entry[data-filename="${file}"]`)
+        entry?.remove()
+        delete fileVersions[file]
+      }
+      previewFile({})
+      document.getElementById('exFileSelectModalFilePreview').dataset.filename = ''
+      selectionChanged()
+    }, failed)
 }
 
 function downloadMultipleFiles () {
   // Download all selected files as a ZIP.
+
+  clearProblem()
 
   const filesToDownload = document.querySelectorAll('.const-file-select-box.const-file-selected')
   const filenamesToDownload = []
@@ -928,7 +1301,7 @@ function downloadMultipleFiles () {
     filenamesToDownload.push(el.dataset.filename)
   }
 
-  fetch(exCommon.config.helperAddress + exConfig.api + '/files/createZip',
+  fetch(exCommon.config.helperAddress + exCommon.config.api + '/files/createZip',
     {
       method: 'POST',
       headers: {
@@ -942,7 +1315,12 @@ function downloadMultipleFiles () {
       })
     }
   )
-    .then((response) => response.blob())
+    .then(async (response) => {
+      // Apps refuses with a JSON reply, so only save a ZIP file, rather than the error
+      if (response.ok && (response.headers.get('content-type') ?? '').includes('zip')) return response.blob()
+      const reply = await response.json().catch(() => null)
+      throw new Error(reply?.reason ?? 'no_zip')
+    })
     .then((blob) => {
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -951,10 +1329,13 @@ function downloadMultipleFiles () {
       document.body.appendChild(a) // append the element to the dom
       a.click()
       a.remove() // afterward, remove the element
+      window.URL.revokeObjectURL(url)
     })
-
-  document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = 'none'
-  document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = 'none'
+    .catch((error) => {
+      if (error.message === 'unsafe_filename') {
+        showProblem("These files couldn't be downloaded because some of their names aren't allowed.")
+      } else showProblem("The files couldn't be downloaded. " + CONNECTION_PROBLEM)
+    })
 }
 
 function deleteMultipleFiles () {
@@ -966,8 +1347,6 @@ function deleteMultipleFiles () {
     filenamesToDelete.push(el.dataset.filename)
   }
   deleteFiles(filenamesToDelete)
-  document.getElementById('exFileSelectModalDeleteMultipleButtonCol').style.display = 'none'
-  document.getElementById('exFileSelectModalDownloadMultipleButtonCol').style.display = 'none'
 }
 
 function showRenameField () {
@@ -1008,6 +1387,33 @@ function renameFile () {
     return
   }
 
+  // Definitions that use the file would be left without it, so ask first
+  clearProblem()
+  hideInUseWarning()
+  checkFileUsage([originalName])
+    .then((usage) => {
+      if ((usage[originalName] ?? []).length === 0) {
+        sendRename(originalName, newName)
+        return
+      }
+      showInUseWarning([originalName], usage, [
+        { label: 'Rename anyway', style: 'btn-danger', run: () => sendRename(originalName, newName) },
+        { label: "Don't rename", style: 'btn-secondary', run: cancelFileRename }
+      ])
+    }, renameFailed)
+}
+
+function renameFailed () {
+  // The rename field stays open when a rename fails, so the name can be corrected
+  showProblem("This file couldn't be renamed. " + CONNECTION_PROBLEM)
+}
+
+function sendRename (originalName, newName) {
+  // Ask Apps to rename the file, and update the list
+
+  const failed = renameFailed
+  clearProblem()
+  document.getElementById('exFileSelectModalFilePreviewEditFileExistsWarning').style.display = 'none'
   exCommon.makeHelperRequest({
     method: 'POST',
     endpoint: '/files/' + originalName + '/rename',
@@ -1022,8 +1428,14 @@ function renameFile () {
           document.getElementById(
             'exFileSelectModalFilePreviewEditFileExistsWarning'
           ).style.display = 'block'
-        }
+        } else if (result?.reason === 'unsafe_filename') {
+          showProblem("This file couldn't be renamed because the new name isn't allowed. Names can't include / \\ : * ? \" < > |.")
+        } else failed()
         return
+      }
+      if (fileVersions[originalName] != null) {
+        fileVersions[newName] = fileVersions[originalName]
+        delete fileVersions[originalName]
       }
 
       // Update the preview pane
@@ -1035,13 +1447,13 @@ function renameFile () {
       fileDetails.name = newName
       entry.setAttribute('data-details', JSON.stringify(fileDetails))
       entry.setAttribute('data-filename', newName)
-      entry.querySelector('.const-file-name').title = newName
-      entry.querySelector('.const-file-name').innerHTML = shortenFilename(newName)
+      showFilename(entry.querySelector('.const-file-name'), newName)
+      sortFileList()
       entry.querySelector('.const-file-select-box').setAttribute('data-filename', newName)
 
       // Update the preview filename
-      document.getElementById('exFileSelectModalFilePreviewFilename').innerHTML = newName
+      document.getElementById('exFileSelectModalFilePreviewFilename').textContent = newName
       document.getElementById('exFileSelectModalFilePreviewEditContainer').style.display = 'none'
       document.getElementById('exFileSelectModalFilePreviewFilename').style.display = 'block'
-    })
+    }, failed)
 }

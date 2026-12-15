@@ -1,20 +1,21 @@
 # Standard modules
 from functools import lru_cache, partial
-import logging
 import os
 import sys
 import threading
 
 # Non-standard modules
-from fastapi import FastAPI, Body
+from fastapi import FastAPI, Body, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 # Exhibitera modules
+from exhibitera.common.caching import RevalidatePagesMiddleware, file_response
 import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
+from exhibitera.common.protocol_router import url_prefixes
 import exhibitera.common.utilities as ex_utilities
 import exhibitera.apps.config as apps_config
 import exhibitera.apps.features.files as apps_files
@@ -24,11 +25,16 @@ import exhibitera.apps.features.system as apps_system
 
 # API modules
 from exhibitera.apps.api.core import core as core_api
-from exhibitera.apps.api.v6.data import data as data_v6
-from exhibitera.apps.api.v6.definitions import definitions as definitions_v6
-from exhibitera.apps.api.v6.dmx import dmx as dmx_v6
-from exhibitera.apps.api.v6.files import files as files_v6
-from exhibitera.apps.api.v6.system import system as system_v6
+
+# Protocol, used by Hub
+from exhibitera.apps.api.protocol import protocol as protocol_api
+
+# Internal API, used by Apps' own pages
+from exhibitera.apps.api.internal.data import data as data_internal
+from exhibitera.apps.api.internal.definitions import definitions as definitions_internal
+from exhibitera.apps.api.internal.dmx import dmx as dmx_internal
+from exhibitera.apps.api.internal.files import files as files_internal
+from exhibitera.apps.api.internal.system import system as system_internal
 
 # If we're not on Linux, prepare to use the webview
 if sys.platform != 'linux':
@@ -47,13 +53,6 @@ else:
     ex_config.application_path = ex_config.exec_path
 
 
-# Set up log file
-log_path: str = ex_files.get_path(["apps.log"], user_file=True)
-logging.basicConfig(datefmt='%Y-%m-%d %H:%M:%S',
-                    filename=log_path,
-                    format='%(levelname)s, %(asctime)s, %(message)s',
-                    level=logging.INFO)
-
 apps_files.check_directory_structure()
 
 app = FastAPI()
@@ -61,10 +60,11 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,  # No page sends cookies to another origin
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RevalidatePagesMiddleware)
 app.mount("/common",
           StaticFiles(directory=ex_files.get_path(["..", 'common']), html=True),
           name="common")
@@ -136,11 +136,16 @@ app.mount("/thumbnails",
 
 # Link API routers
 app.include_router(core_api.router, prefix='/core')
-app.include_router(data_v6.router, prefix='/v6')
-app.include_router(definitions_v6.router, prefix='/v6')
-app.include_router(dmx_v6.router, prefix='/v6')
-app.include_router(files_v6.router, prefix='/v6')
-app.include_router(system_v6.router, prefix='/v6')
+
+protocol_api.router.include_in(app, url_prefixes)
+
+# Internal API
+for internal_router in [data_internal.router,
+                        definitions_internal.router,
+                        dmx_internal.router,
+                        files_internal.router,
+                        system_internal.router]:
+    app.include_router(internal_router, prefix='/internal')
 
 
 @lru_cache()
@@ -149,19 +154,19 @@ def get_config():
 
 
 @app.get("/", response_class=HTMLResponse)
-async def root():
-    return await serve_html("setup")
+async def root(request: Request):
+    return await serve_html(request, "setup")
 
 
 @app.get("/{file_name}.html", response_class=HTMLResponse)
-async def serve_html(file_name):
+async def serve_html(request: Request, file_name: str):
     # First try a local file and then an Exhibitera file
     file_path = ex_files.get_path([file_name + ".html"], user_file=True)
     if not os.path.isfile(file_path):
         file_path = ex_files.get_path([file_name + ".html"], user_file=False)
-    with open(file_path, "r", encoding='UTF-8') as f:
-        page = str(f.read())
-    return page
+    if not os.path.isfile(file_path):
+        raise HTTPException(status_code=404)
+    return file_response(request, file_path, "text/html")
 
 
 @app.get("/README.md", response_class=HTMLResponse)
@@ -185,7 +190,7 @@ def close_setup_wizard():
 @app.post('/app/showWindow/{window}')
 def show_webview_window(window: str,
                         parameters: dict[str, str] = Body(description="Query string parameters to append to the URL.", embed=True),
-                        reload: bool = Body(description="Should the window be reloaded if it already exists?", default=False), embed=True):
+                        reload: bool = Body(description="Should the window be reloaded if it already exists?", default=False, embed=True)):
     """Show the requested webview window"""
 
     apps_webview.show_webview_window(window, parameters=parameters, reload=reload)
@@ -262,6 +267,11 @@ def create_config():
 def run():
     """Initialize the server"""
 
+    ex_utilities.configure_logging("apps.log")
+
+    # Load the current software version. This is needed however Apps starts, including first-time setup.
+    apps_system.get_software_version()
+
     defaults_path = ex_files.get_path(['configuration', 'config.json'], user_file=True)
     if os.path.exists(defaults_path):
         if apps_utilities.load_configuration() is False:
@@ -275,10 +285,7 @@ def run():
         apps_legacy.update_media_browser_definition_format()
         apps_legacy.update_timeline_definition_format()
         apps_legacy.update_dmx_config()
-
-        # Load the current software version
-        apps_config.software_version = ex_files.load_json(
-            (ex_files.get_path(["_static", "semantic_version.json"]))).get("version", {})
+        apps_legacy.migrate_thumbnail_names()
 
         # Check the GitHub server for an available software update
         ex_utilities.check_for_software_update('apps')

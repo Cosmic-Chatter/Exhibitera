@@ -6,7 +6,7 @@ import * as appsMarkdown from '../js/exhibitera_app_markdown.js'
 function updateParser (update) {
   // Read updates specific to the media player
 
-  if ('audio' in update?.permissions) {
+  if (update?.permissions != null && 'audio' in update.permissions) {
     document.getElementById('fullscreenVideo').muted = !update.permissions.audio
     document.getElementById('audioPlayer').muted = !update.permissions.audio
   }
@@ -102,14 +102,9 @@ function loadDefinition (def) {
   // Font
 
   // First, reset to defaults (in case a style option doesn't exist in the definition)
-  root.style.setProperty('--subtitle-font', 'subtitles-default')
+  root.style.setProperty('--subtitle-font', 'var(--font-stack-sans)')
 
-  // Then, apply the definition settings
-  Object.keys(def?.style?.font ?? []).forEach((key) => {
-    const font = new FontFace(key, 'url(' + encodeURI(def.style.font[key]) + ')')
-    document.fonts.add(font)
-    root.style.setProperty('--' + key + '-font', key)
-  })
+  appsCommon.configureFonts(def?.style?.font)
 
   // Text size
   // First, reset to defaults (in case a style option doesn't exist in the definition)
@@ -376,9 +371,14 @@ function createAnnotation (details) {
   }
 
   if (details?.font) {
-    annotation.style.fontFamily = appsCommon.createFont(details.font, details.font)
+    // Ex6.0 annotations stored the font as a path string
+    const fontDef = appsCommon.normalizeFontDefinition(details.font)
+    annotation.style.fontFamily = appsCommon.createFont(fontDef.path, fontDef.path)
+    // Apply the axes if this is a variable font
+    const axesVar = appsCommon.getFontCSSAxesString(fontDef.axes)
+    document.documentElement.style.setProperty('font-variation-settings', axesVar)
   } else {
-    annotation.style.fontFamily = 'annotation-default'
+    annotation.style.fontFamily = 'var(--font-stack-mono)'
   }
   annotation.style.color = details?.color ?? 'black'
   annotation.style.fontSize = (details?.font_size ?? '20') + 'px'
@@ -439,7 +439,6 @@ appsCommon.configureApp({
   parseUpdate: updateParser
 })
 
-const currentDefintion = ''
 let sourceAdvanceTimer = null // Will hold reference to a setTimeout instance to move to the next media.
 let progressTimer = null // Will track the progress of a source towards completion
 
