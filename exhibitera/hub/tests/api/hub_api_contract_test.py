@@ -35,20 +35,18 @@ PROTOCOL_V6 = {
     ("POST", "/user/login"),
     ("POST", "/user/{user_uuid}/changePassword"),
 }
-PROTOCOL = {
-    "6": PROTOCOL_V6,
-    "6.1": PROTOCOL_V6 | {
-        # For Apps setup pages and kiosks
-        ("GET", "/program/"),
-        ("GET", "/program/location/{location}"),
-        ("GET", "/program/locations"),
-        ("GET", "/program/{this_uuid}"),
-        # For Voting Kiosk, Survey Kiosk and Word Cloud data, stored by ID
-        ("POST", "/datasets/kiosk/append"),
-        ("POST", "/datasets/wordCloud/append"),
-        ("GET", "/datasets/wordCloud/text"),
-    },
+PROTOCOL_V6_1 = PROTOCOL_V6 | {
+    # For Apps setup pages and kiosks
+    ("GET", "/program/"),
+    ("GET", "/program/location/{location}"),
+    ("GET", "/program/locations"),
+    ("GET", "/program/{this_uuid}"),
+    # For Voting Kiosk, Survey Kiosk and Word Cloud data, stored by ID
+    ("POST", "/datasets/kiosk/append"),
+    ("POST", "/datasets/wordCloud/append"),
+    ("GET", "/datasets/wordCloud/text"),
 }
+PROTOCOL = {"6": PROTOCOL_V6, "6.1": PROTOCOL_V6_1, "6.2": PROTOCOL_V6_1}
 
 # Third-party integrations may never be updated, so these must always exist
 CORE = {
@@ -59,7 +57,7 @@ CORE = {
 }
 
 # The protocol version that the current Apps code uses
-CURRENT_APPS_VERSION = "6.1"
+CURRENT_APPS_VERSION = "6.2"
 
 
 def hub_routes() -> set[tuple[str, str]]:

@@ -135,7 +135,7 @@ def test_failed_thumbnail_copy_does_not_fail_the_copy():
 
 
 @pytest.mark.parametrize("levels, prefix", [((6.1, 6.1), "/external/v6.1"), ((6.1, 6), "/v6"), ((6, 6.1), "/external/v6.1"),
-                                            ((6, 6), "/v6")])
+                                            ((6, 6), "/v6"), ((6.2, 6.2), "/external/v6.2"), ((6.2, 6.1), "/external/v6.1")])
 def test_the_copy_button_starts_the_copy(levels, prefix):
     # The button was wired to a function that had moved to another file, so clicking it did nothing
     result = copy_definition("lobby.png", click_copy=True, levels=levels)

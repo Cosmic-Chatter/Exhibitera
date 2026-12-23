@@ -2,11 +2,12 @@
 
 Unlike the internal API (used by pages served from the same server) and the Core API (for third-party
 integrations), the protocol must stay compatible with older versions of the other server. Each protocol
-version is a fixed contract, and a new version is only needed when a release makes a breaking change.
+version is a fixed contract once released, so a release that adds endpoints or makes a breaking change
+needs a new version.
 
 Each endpoint is written once and registered under every protocol version that supports it:
 
-    router = ProtocolRouter(["6", "6.1"])
+    router = ProtocolRouter(["6", "6.1", "6.2"])
 
     @router.post("/system/ping")                       # Every version
     async def handle_ping(...): ...
@@ -14,7 +15,7 @@ Each endpoint is written once and registered under every protocol version that s
     @router.post("/user/login", until="6")              # The old contract, kept for older clients
     async def log_in_v6(...): ...
 
-    @router.post("/user/login", since="6.1")            # The current contract
+    @router.post("/user/login", since="6.2")            # The current contract
     async def log_in(...): ...
 
 Adding a protocol version means adding it to the list; endpoints without a version range carry over.

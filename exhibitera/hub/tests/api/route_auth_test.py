@@ -134,7 +134,7 @@ OPEN_INTERNAL = {
     ("POST", "/user/logout"),
 }
 
-# Protocol 6.1, for current Apps. Apps setup pages send the user's login for changePassword. ("user", "apps")
+# Protocol 6.1 and later. Apps setup pages send the user's login for changePassword. ("user", "apps")
 # means any logged-in user, including the limited login that Apps pages get.
 PROTECTED_PROTOCOL_6_1 = {
     ("POST", "/user/{user_uuid}/changePassword"): ("user", "apps"),
@@ -156,7 +156,8 @@ TOKEN_READERS = {("POST", "/user/login")}
 TABLES = {"/internal": (PROTECTED_INTERNAL, OPEN_INTERNAL),
           "/v6": (PROTECTED_PROTOCOL_6, OPEN_PROTOCOL_6),
           "/external/v6": (PROTECTED_PROTOCOL_6, OPEN_PROTOCOL_6),
-          "/external/v6.1": (PROTECTED_PROTOCOL_6_1, OPEN_PROTOCOL_6_1)}
+          "/external/v6.1": (PROTECTED_PROTOCOL_6_1, OPEN_PROTOCOL_6_1),
+          "/external/v6.2": (PROTECTED_PROTOCOL_6_1, OPEN_PROTOCOL_6_1)}
 
 
 def api_routes(prefix: str) -> dict[tuple[str, str], APIRoute]:

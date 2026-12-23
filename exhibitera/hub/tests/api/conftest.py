@@ -23,11 +23,11 @@ import exhibitera.hub.Hub as hub
 # The internal API, used by Hub's own pages
 INTERNAL_PREFIXES = ["/internal"]
 
-# Every prefix that serves the protocol: released Apps 6.0 uses /v6, and current Apps uses /external/v6.1
-PROTOCOL_PREFIXES = ["/v6", "/external/v6", "/external/v6.1"]
+# Every prefix that serves the protocol: released Apps 6.0 uses /v6, and current Apps uses /external/v6.2
+PROTOCOL_PREFIXES = ["/v6", "/external/v6", "/external/v6.1", "/external/v6.2"]
 
 # The prefix that current Apps uses to call Hub
-CURRENT_PROTOCOL_PREFIX = "/external/v6.1"
+CURRENT_PROTOCOL_PREFIX = "/external/v6.2"
 
 USER_DIRECTORIES = ["analytics", "components", "configuration", "data", "exhibits",
                     os.path.join("flexible-tracker", "templates"), "issues", "programs", "schedules", "static"]

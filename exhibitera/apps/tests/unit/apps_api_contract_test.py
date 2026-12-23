@@ -32,7 +32,7 @@ PROTOCOL_V6 = {
     ("GET", "/system/restart"),  # Sent by Hub at the component's API level
     ("GET", "/system/shutdown"),
 }
-PROTOCOL = {"6": PROTOCOL_V6, "6.1": PROTOCOL_V6}
+PROTOCOL = {"6": PROTOCOL_V6, "6.1": PROTOCOL_V6, "6.2": PROTOCOL_V6}
 
 # Third-party integrations may never be updated, so these must always exist
 CORE = {
@@ -46,7 +46,7 @@ CORE = {
 }
 
 # The protocol version that the current Hub web console uses
-CURRENT_HUB_VERSION = "6.1"
+CURRENT_HUB_VERSION = "6.2"
 
 # Requests whose endpoint the scanner can't work out
 KNOWN = {

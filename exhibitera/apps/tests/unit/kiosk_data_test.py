@@ -44,9 +44,9 @@ def test_kiosk_records_go_to_hub_by_data_id():
     """)
 
     assert result == [
-        {"method": "POST", "url": "http://hub.test:8082/external/v6.1/datasets/kiosk/append",
+        {"method": "POST", "url": "http://hub.test:8082/external/v6.2/datasets/kiosk/append",
          "body": {"data_id": "d1", "name": "Lobby: survey", "app": "survey_kiosk", "data": {"Answer": "Yes"}}},
-        {"method": "POST", "url": "http://hub.test:8082/external/v6.1/datasets/kiosk/append",
+        {"method": "POST", "url": "http://hub.test:8082/external/v6.2/datasets/kiosk/append",
          "body": {"data_id": None, "name": "Old vote", "app": "voting_kiosk", "data": {"A": 1}}},
     ]
 
@@ -82,9 +82,9 @@ def test_word_cloud_text_goes_to_hub_by_collection():
     """)
 
     assert result == {"text": "dinosaurs\n", "sent": [
-        {"method": "POST", "url": "http://hub.test:8082/external/v6.1/datasets/wordCloud/append",
+        {"method": "POST", "url": "http://hub.test:8082/external/v6.2/datasets/wordCloud/append",
          "body": {"collection": "Lobby: what did you like?", "text": "tornado"}},
-        {"method": "GET", "url": "http://hub.test:8082/external/v6.1/datasets/wordCloud/text?collection=Lobby: what did you like?",
+        {"method": "GET", "url": "http://hub.test:8082/external/v6.2/datasets/wordCloud/text?collection=Lobby: what did you like?",
          "body": None},
     ]}
 

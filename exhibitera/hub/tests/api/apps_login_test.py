@@ -12,7 +12,7 @@ from exhibitera.common.protocol_router import url_prefixes
 import exhibitera.hub.config as hub_config
 import exhibitera.hub.features.users as hub_users
 
-PROTOCOL_PREFIXES = [prefix for version in ["6", "6.1"] for prefix in url_prefixes(version)]
+PROTOCOL_PREFIXES = [prefix for version in ["6", "6.1", "6.2"] for prefix in url_prefixes(version)]
 
 
 @pytest.fixture

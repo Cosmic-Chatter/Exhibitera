@@ -86,7 +86,8 @@ def permission_cases():
 def open_cases():
     cases = [(prefix + path, method, body) for prefix in PROTOCOL_PREFIXES for method, path, body in PROTOCOL_OPEN_ENDPOINTS]
     cases += [(prefix + path, method, body) for prefix in INTERNAL_PREFIXES for method, path, body in INTERNAL_OPEN_ENDPOINTS]
-    cases += [("/external/v6.1" + path, method, body) for method, path, body in PROTOCOL_6_1_OPEN_ENDPOINTS]
+    cases += [(prefix + path, method, body) for prefix in ["/external/v6.1", "/external/v6.2"]
+              for method, path, body in PROTOCOL_6_1_OPEN_ENDPOINTS]
     cases += [(path, method, body) for method, path, body in CORE_OPEN_ENDPOINTS]
     return [pytest.param(*case, id=f"{case[1]} {case[0]}") for case in cases]
 

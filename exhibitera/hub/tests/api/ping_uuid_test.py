@@ -13,7 +13,7 @@ import pytest
 import exhibitera.common.config as ex_config
 import exhibitera.hub.features.components as hub_components
 
-PING_ENDPOINTS = ["/v6/system/ping", "/external/v6.1/system/ping", "/core/ping"]
+PING_ENDPOINTS = ["/v6/system/ping", "/external/v6.1/system/ping", "/external/v6.2/system/ping", "/core/ping"]
 UNSAFE_UUIDS = ["../configuration/system", "../configuration/users", "..", "a/b", "a\\b"]
 
 

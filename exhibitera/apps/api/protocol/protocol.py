@@ -15,7 +15,7 @@ from exhibitera.apps.api.internal.dmx import dmx as dmx_internal
 from exhibitera.apps.api.internal.files import files as files_internal
 from exhibitera.apps.api.internal.system import system as system_internal
 
-router = ProtocolRouter(["6", "6.1"])
+router = ProtocolRouter(["6", "6.1", "6.2"])
 
 
 # Definitions

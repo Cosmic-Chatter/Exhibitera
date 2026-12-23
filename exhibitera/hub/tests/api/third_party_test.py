@@ -37,7 +37,7 @@ def test_third_party_commands_use_the_core_api(client, hub_env, sent, command):
 
 
 @pytest.mark.parametrize("command", ["restart", "shutdown"])
-@pytest.mark.parametrize("api_level, prefix", [(6, "/v6"), (6.1, "/external/v6.1")])
+@pytest.mark.parametrize("api_level, prefix", [(6, "/v6"), (6.1, "/external/v6.1"), (6.2, "/external/v6.2")])
 def test_exhibitera_apps_commands_use_their_api_level(client, hub_env, sent, command, api_level, prefix):
     # Released Apps 6.0 only serves /v6
     client().post("/external/v6.1/system/ping",

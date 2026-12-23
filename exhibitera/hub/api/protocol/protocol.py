@@ -24,7 +24,7 @@ from exhibitera.hub.api.internal.programs import programs as programs_internal
 from exhibitera.hub.api.internal.system import system as system_internal
 from exhibitera.hub.api.internal.users import users as users_internal
 
-router = ProtocolRouter(["6", "6.1"])
+router = ProtocolRouter(["6", "6.1", "6.2"])
 
 
 # System
