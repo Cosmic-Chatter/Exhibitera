@@ -4,6 +4,7 @@ import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
+import * as mbZoom from './zoom.js'
 
 function changePage (direction) {
   // Display a new page of results
@@ -706,110 +707,135 @@ function fixLightboxTextSize (titleDiv, creditDiv) {
 //   }
 // })
 
+function getZoomElement () {
+  // Return the element for the media being shown in the lightbox
+
+  const videoEl = document.getElementById('mediaLightboxVideo')
+  return videoEl.style.display === 'block' ? videoEl : document.getElementById('mediaLightboxImage')
+}
+
+function getZoomSizes () {
+  // Return the size of the container and the size of the media within it before any zoom
+
+  const mediaEl = getZoomElement()
+  const container = { width: zoomContainer.clientWidth, height: zoomContainer.clientHeight }
+  const natural = {
+    width: mediaEl.naturalWidth || mediaEl.videoWidth,
+    height: mediaEl.naturalHeight || mediaEl.videoHeight
+  }
+  return { container, media: mbZoom.fittedSize(natural, container) }
+}
+
 function resetZoom () {
   // Zoom back out in the media lightbox
 
-  const mediaEl = document.getElementById('mediaLightboxVideo').style.display === 'block'
-    ? document.getElementById('mediaLightboxVideo')
-    : document.getElementById('mediaLightboxImage')
+  animateZoom({ scale: 1, x: 0, y: 0 })
+}
 
-  // Add the animation class
+function animateZoom (view) {
+  // Smoothly zoom and pan the media
+
+  const mediaEl = getZoomElement()
   mediaEl.classList.add('smooth-zoom')
-
-  // Reset state
-  zoomState = { scale: 1, x: 0, y: 0 }
-
-  // Apply the transform
-  updateZoomTransform()
+  setZoom(view)
 
   // Remove the class after the transition (400ms) so manual zoom remains snappy
-  setTimeout(() => {
+  clearTimeout(zoomAnimationTimer)
+  zoomAnimationTimer = setTimeout(() => {
     mediaEl.classList.remove('smooth-zoom')
   }, 400)
 }
 
-function constrainBounds (mediaEl) {
-  // Make sure that, when zoomed in, the media can't be scrolled off the screen.
+function stopZoomAnimation () {
+  // If the media is moving by itself, stop it where it is now so that it can be touched without jumping
 
-  const container = document.getElementById('zoomContainer')
-  const cRect = container.getBoundingClientRect()
-  // We use clientWidth/Height * scale for the "virtual" size
-  const vWidth = mediaEl.clientWidth * zoomState.scale
-  const vHeight = mediaEl.clientHeight * zoomState.scale
+  const mediaEl = getZoomElement()
+  if (!mediaEl.classList.contains('smooth-zoom')) return
 
-  if (vWidth > cRect.width) {
-    const maxX = (vWidth - cRect.width) / 2
-    zoomState.x = Math.min(Math.max(zoomState.x, -maxX), maxX)
-  } else {
-    zoomState.x = 0
+  const current = new DOMMatrix(getComputedStyle(mediaEl).transform)
+  clearTimeout(zoomAnimationTimer)
+  mediaEl.classList.remove('smooth-zoom')
+  setZoom({ scale: current.a, x: current.e, y: current.f })
+}
+
+function setZoom (view) {
+  // Zoom and pan the media, then show which part is visible in the zoomIndicator
+
+  const { container, media } = getZoomSizes()
+  zoomState = view
+  getZoomElement().style.transform = `translate(${zoomState.x}px, ${zoomState.y}px) scale(${zoomState.scale})`
+
+  // Safari sometimes doesn't clear the edges of the media's old position, which leaves lines behind as it shrinks.
+  // Switching between two transparent colors makes it redraw the whole container. (Giving the media its own layer with
+  // will-change also works, but blurs it when zoomed in.)
+  const color = zoomContainer.style.backgroundColor
+  zoomContainer.style.backgroundColor = color === 'rgba(1, 0, 0, 0)' ? 'rgba(0, 0, 0, 0)' : 'rgba(1, 0, 0, 0)'
+
+  const indicator = document.getElementById('zoomIndicator')
+  if (zoomState.scale === 1) {
+    indicator.style.display = 'none'
+    return
   }
 
-  if (vHeight > cRect.height) {
-    const maxY = (vHeight - cRect.height) / 2
-    zoomState.y = Math.min(Math.max(zoomState.y, -maxY), maxY)
-  } else {
-    zoomState.y = 0
+  indicator.style.display = 'block'
+  const visible = mbZoom.visibleArea(zoomState, media, container)
+  const box = document.getElementById('zoomIndicatorBox')
+  for (const side of ['left', 'top', 'width', 'height']) {
+    box.style[side] = `${visible[side] * 100}%`
   }
 }
 
-function updateZoomTransform () {
-  // Convert the position of the zoomed image to the position of the zoomIndicator
+function readFingers (event) {
+  // Return the point between the (first two) fingers on the media, relative to the center of the container, and the
+  // distance between them. With one finger, the distance is 0.
 
-  const mediaEl = document.getElementById('mediaLightboxVideo').style.display === 'block'
-    ? document.getElementById('mediaLightboxVideo')
-    : document.getElementById('mediaLightboxImage')
+  const fingers = Array.from(event.touches).filter((touch) => zoomContainer.contains(touch.target)).slice(0, 2)
+  if (fingers.length === 0) return null
 
-  const container = document.getElementById('zoomContainer')
+  const first = fingers[0]
+  const last = fingers[fingers.length - 1]
+  const rect = zoomContainer.getBoundingClientRect()
+  return {
+    x: (first.clientX + last.clientX) / 2 - rect.left - rect.width / 2,
+    y: (first.clientY + last.clientY) / 2 - rect.top - rect.height / 2,
+    distance: Math.hypot(first.clientX - last.clientX, first.clientY - last.clientY)
+  }
+}
 
-  if (zoomState.scale > 1) {
-    constrainBounds(mediaEl)
+function changeFingers (event) {
+  // A finger was added or lifted, so start a new gesture or, if it was the last finger, let the media settle
+
+  resetActivityTimer()
+  gesture = null
+
+  if (readFingers(event)) {
+    stopZoomAnimation()
+    return
   }
 
-  mediaEl.style.transform = `translate(${zoomState.x}px, ${zoomState.y}px) scale(${zoomState.scale})`
+  const { container, media } = getZoomSizes()
+  const rest = mbZoom.limitPan(zoomState, media, container)
+  if (rest.x !== zoomState.x || rest.y !== zoomState.y) animateZoom(rest)
+}
 
-  // Update Indicator
-  const indicator = document.getElementById('zoomIndicator')
-  const box = document.getElementById('zoomIndicatorBox')
+function moveFingers (event) {
+  // Keep the same part of the media under the fingers as they move and spread
 
-  if (zoomState.scale > 1) {
-    indicator.style.display = 'block'
+  resetActivityTimer()
+  event.preventDefault()
 
-    // 1. Calculate the box size as a percentage (e.g., at 2x zoom, box is 50% of indicator)
-    const boxSize = 100 / zoomState.scale
-    box.style.width = `${boxSize}%`
-    box.style.height = `${boxSize}%`
+  const fingers = readFingers(event)
+  if (!fingers) return
 
-    // 2. Determine the current maximum possible pan distance (in pixels)
-    // We use getBoundingClientRect to get the actual scaled size on screen
-    const mediaRect = mediaEl.getBoundingClientRect()
-    const containerRect = container.getBoundingClientRect()
-
-    const maxDeltaX = (mediaRect.width - containerRect.width) / 2
-    const maxDeltaY = (mediaRect.height - containerRect.height) / 2
-
-    // 3. Map translation to the indicator position
-    // We want to map zoomState.x (which goes from +maxDeltaX to -maxDeltaX)
-    // to the CSS 'left' property (which should go from 0% to 100% - boxSize)
-
-    // Calculate the 'available track' for the indicator box to move in
-    const trackX = 100 - boxSize
-    const trackY = 100 - boxSize
-
-    // Map: x = maxDeltaX (left edge) -> left = 0
-    //      x = -maxDeltaX (right edge) -> left = trackX
-    const leftPercent = maxDeltaX !== 0
-      ? ((zoomState.x / maxDeltaX) * -0.5 + 0.5) * trackX
-      : trackX / 2
-
-    const topPercent = maxDeltaY !== 0
-      ? ((zoomState.y / maxDeltaY) * -0.5 + 0.5) * trackY
-      : trackY / 2
-
-    box.style.left = `${leftPercent}%`
-    box.style.top = `${topPercent}%`
-  } else {
-    indicator.style.display = 'none'
+  if (!gesture) {
+    // Measure from the first movement, not the touch, since fingers shift as they land on the screen
+    gesture = { fingers, view: zoomState }
+    return
   }
+
+  const start = gesture.fingers
+  const factor = start.distance > 0 ? fingers.distance / start.distance : 1
+  setZoom(mbZoom.limitGesture(mbZoom.moveView(gesture.view, start, fingers, factor), getZoomSizes().media))
 }
 
 function updateIndicatorAspectRatio (mediaEl) {
@@ -857,7 +883,8 @@ let attractorType = 'image'
 let videoPlaying = false
 
 let zoomState = { scale: 1, x: 0, y: 0 }
-const lastTouch = { distance: 0, x: 0, y: 0 }
+let gesture = null // Where the fingers and the media were when the current touch gesture started
+let zoomAnimationTimer
 let tapCount = 0
 let tapTimeout
 
@@ -922,49 +949,11 @@ zoomContainer.addEventListener('click', (e) => {
   }
 })
 
-zoomContainer.addEventListener('touchstart', (e) => {
-  resetActivityTimer()
+for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+  zoomContainer.addEventListener(type, changeFingers)
+}
 
-  // Always refresh the anchor point for the primary finger
-  // relative to the current zoomState
-  lastTouch.x = e.touches[0].pageX - zoomState.x
-  lastTouch.y = e.touches[0].pageY - zoomState.y
-
-  if (e.touches.length === 2) {
-    lastTouch.distance = Math.hypot(
-      e.touches[0].pageX - e.touches[1].pageX,
-      e.touches[0].pageY - e.touches[1].pageY
-    )
-  }
-})
-
-zoomContainer.addEventListener('touchend', (e) => {
-  resetActivityTimer()
-
-  // If one finger remains on the screen after the other is lifted
-  if (e.touches.length === 1) {
-    // Re-anchor the remaining finger to prevent the "snap" jump
-    lastTouch.x = e.touches[0].pageX - zoomState.x
-    lastTouch.y = e.touches[0].pageY - zoomState.y
-  }
-})
-
-zoomContainer.addEventListener('touchmove', (e) => {
-  resetActivityTimer()
-  e.preventDefault()
-
-  // Handle pinch-to-zoom
-  if (e.touches.length === 2) {
-    const dist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY)
-    const delta = dist / lastTouch.distance
-    zoomState.scale = Math.min(Math.max(1, zoomState.scale * delta), 5)
-    lastTouch.distance = dist
-  } else if (e.touches.length === 1 && zoomState.scale > 1) {
-    zoomState.x = e.touches[0].pageX - lastTouch.x
-    zoomState.y = e.touches[0].pageY - lastTouch.y
-  }
-  updateZoomTransform()
-}, { passive: false })
+zoomContainer.addEventListener('touchmove', moveFingers, { passive: false })
 
 // Ensure zoom resets when closing lightbox
 document.querySelectorAll('.hideLightboxTrigger').forEach((el) => {
