@@ -6,6 +6,8 @@
 
 ### Media Browser
 - Using pinch-to-zoom now zooms to the location of the pinch.
+- Support for ultra-high-resolution images with no loss in performance. 
+- Zoom in incredibly far if the image has the resolution to support it.
 
 # **Exhibitera 6.1**
 _If you are upgrading from Exhibitera 5.3, Hub and Apps must all be upgraded at the same time. If you are upgrading from Exhibitera 5.2 or earlier, install and launch 5.3 once before installing 6.1._

@@ -62,6 +62,7 @@ def folder(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_tiles, "_ready", False)
     monkeypatch.setattr(apps_tiles, "_queue", [])
     monkeypatch.setattr(apps_tiles, "_job", None)
+    monkeypatch.setattr(apps_tiles, "_failed", {})
     yield Folder(tmp_path)
     apps_tiles.stop()
 
@@ -323,3 +324,60 @@ def test_starting_apps_makes_tiles(folder, monkeypatch):
     folder.finish()
 
     assert apps_tiles.get_info("big.jpg") is not None
+
+
+def test_pages_learn_how_to_show_an_image(folder, monkeypatch):
+    client = TestClient(apps.app)
+
+    def status(name):
+        response = client.get(f"/internal/files/{name}/tiles").json()
+        assert response.pop("success") is True
+        return response
+
+    folder.add("small.jpg", (600, 400))
+    folder.start()
+    folder.add("big.jpg")
+    assert status("small.jpg") == {"status": "not_needed"}
+    assert status("missing.jpg") == {"status": "not_needed"}
+    # Added by hand, so this is the first that Apps knows of it
+    assert status("big.jpg") == {"status": "pending", "width": 900, "height": 500}
+    folder.finish()
+
+    ready = status("big.jpg")
+    assert (ready["status"], ready["width"], ready["height"], ready["format"]) == ("ready", 900, 500, "jpg")
+    assert os.path.exists(folder.path / ready["url"].lstrip("/") / ready["preview"])
+    assert os.path.exists(folder.path / ready["url"].lstrip("/") / "tiles" / "10" / "0_0.jpg")
+
+    # Browsers must not reuse the old image's tiles
+    folder.add("big.jpg", (900, 501))
+    status("big.jpg")
+    folder.finish()
+    assert status("big.jpg")["version"] != ready["version"]
+
+
+@pytest.mark.parametrize("problem", ["memory", "damaged", "unexpected"])
+def test_pages_do_not_wait_for_tiles_that_cannot_be_made(folder, made, monkeypatch, problem):
+    folder.add()
+    path = folder.path / "content" / "big.jpg"
+    with monkeypatch.context() as patch:
+        if problem == "memory":
+            patch.setattr(tile_maker, "memory_needed", lambda image: psutil.virtual_memory().total * 2)
+        elif problem == "damaged":
+            path.write_bytes(path.read_bytes()[:-2000])
+        else:
+            patch.setattr(apps_tiles, "_run_tile_maker", lambda *_: 1 / 0)
+        folder.start()
+        assert apps_tiles.get_status("big.jpg") == {"status": "unavailable", "width": 900, "height": 500}
+        folder.finish()
+
+    # A new version might work
+    folder.add(size=(901, 500))
+    assert apps_tiles.get_status("big.jpg")["status"] == "pending"
+    folder.finish()
+    assert apps_tiles.get_status("big.jpg")["status"] == "ready"
+
+
+def test_unsafe_filenames_are_refused(folder):
+    response = TestClient(apps.app).get("/internal/files/..%5Csecret.jpg/tiles").json()
+
+    assert response == {"success": False, "reason": "unsafe_filename"}

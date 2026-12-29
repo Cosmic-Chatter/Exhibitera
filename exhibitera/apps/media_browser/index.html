@@ -39,7 +39,8 @@
             <div class='col-12' style="max-height: 100%; padding-bottom: 1.5rem;">
               <div id="zoomContainer">
                 <audio id="mediaLightboxAudio" class="lightboxMedia"></audio>
-                <img id="mediaLightboxImage" class="lightboxMedia lightbox-element"></img>
+                <img id="mediaLightboxImage" class="lightboxMedia lightbox-element" decoding="sync"></img>
+                <div id="mediaLightboxTiles"></div>
                 <video id="mediaLightboxVideo" class="lightboxMedia lightbox-element" disablePictureInPicture="true" webkit-playsinline="true" playsinline="true"></video>
 
                 <div id="zoomIndicator">
@@ -100,6 +101,7 @@
   <script type="text/javascript" src="../js/showdown.min.js"></script>
   <script type="text/javascript" src="../js/html2canvas.min.js"></script>
   <script type="text/javascript" src="../js/textFit.min.js"></script>
+  <script type="text/javascript" src="../js/openseadragon.min.js"></script>
   <script type="module" src="media_browser.js"></script>
   </body>
 

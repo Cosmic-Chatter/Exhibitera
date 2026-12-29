@@ -4,6 +4,7 @@ import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
+import * as mbTiles from './tile_viewer.js'
 import * as mbZoom from './zoom.js'
 
 function changePage (direction) {
@@ -64,9 +65,7 @@ function createCard (obj) {
     thumbName = obj.filename
   }
 
-  const iconWidth = String(Math.round(window.innerWidth * window.devicePixelRatio / numCols))
-
-  const thumb = exCommon.config.helperAddress + exCommon.config.api + '/files/' + thumbName + '/thumbnail/' + iconWidth + '?force_image=true'
+  const thumb = getThumbnailURL(thumbName, getCardWidth())
 
   const title = def.languages?.[currentLang]?.content?.[obj.uuid]?.title ?? ''
 
@@ -145,6 +144,16 @@ function createCard (obj) {
   document.getElementById('resultsRow').appendChild(col)
 }
 
+function getCardWidth () {
+  // Return the width of a card in screen pixels
+
+  return Math.round(window.innerWidth * window.devicePixelRatio / numCols)
+}
+
+function getThumbnailURL (filename, width) {
+  return exCommon.config.helperAddress + exCommon.config.api + '/files/' + filename + '/thumbnail/' + String(width) + '?force_image=true'
+}
+
 function hideMediaLightBox () {
   // Fade out the lightbox, and then hide it so it doesn't steal touches
 
@@ -157,8 +166,15 @@ function hideMediaLightBox () {
   videoPlaying = false
 
   const mediaLightbox = document.getElementById('mediaLightbox')
+  clearTimeout(fadeTimer)
+  fadeTimer = null
   mediaLightbox.style.opacity = 0
-  setTimeout(() => { mediaLightbox.style.display = 'none' }, 500)
+  zoomContainer.style.pointerEvents = 'none' // Touching the media while it fades would stop it from zooming out
+  clearTimeout(lightboxTimer)
+  lightboxTimer = setTimeout(() => {
+    mediaLightbox.style.display = 'none'
+    clearLightbox()
+  }, 500)
 }
 
 function onFilterOptionChange () {
@@ -587,6 +603,11 @@ function showMediaInLightbox (media, details = {}) {
     el.style.opacity = 0
   })
 
+  // If the last media is still fading out, don't let it hide this one
+  clearTimeout(lightboxTimer)
+  clearTimeout(fadeTimer)
+  clearLightbox()
+
   const lightbox = document.getElementById('mediaLightbox')
   const audioEl = document.getElementById('mediaLightboxAudio')
   const imageEl = document.getElementById('mediaLightboxImage')
@@ -618,8 +639,8 @@ function showMediaInLightbox (media, details = {}) {
       imageEl.style.opacity = 0
     }
   } else if (mimetype === 'image') {
-    imageEl.src = '/content/' + media
     imageEl.style.opacity = 1
+    showImage(media)
   } else if (mimetype === 'video') {
     videoPlaying = true
     videoEl.src = '/content/' + media
@@ -632,11 +653,133 @@ function showMediaInLightbox (media, details = {}) {
   }
 
   lightbox.style.display = 'flex'
-  setTimeout(() => {
-    // Make sure the display mode is already set
-    lightbox.style.opacity = 1
-    fixLightboxTextSize(titleDiv, creditDiv)
-  }, 0)
+  zoomContainer.style.pointerEvents = ''
+  // Images start the fade when they're ready. If that takes too long, use the thumbnail for now to show the tap worked.
+  fadeTimer = mimetype === 'image'
+    ? setTimeout(showThumbnail, 400, media, imageRequest)
+    : setTimeout(fadeInLightbox, 0)
+  setTimeout(() => { fixLightboxTextSize(titleDiv, creditDiv) }, 0)
+}
+
+function fadeInLightbox () {
+  // Fade in the lightbox, unless that has already started or the lightbox was closed
+
+  if (fadeTimer === null) return
+  clearTimeout(fadeTimer)
+  fadeTimer = null
+
+  const lightbox = document.getElementById('mediaLightbox')
+  lightbox.getBoundingClientRect() // Makes the browser apply the display mode first. Otherwise, it skips the fade.
+  lightbox.style.opacity = 1
+}
+
+async function setImage (src, request) {
+  // Show src in the lightbox once it can be drawn. Until then, any image that is already there stays.
+  // A loaded image still has to be decoded. Without waiting for that, the lightbox starts to fade in without the image,
+  // which then appears suddenly.
+
+  const image = new Image()
+  image.src = src
+  try {
+    await image.decode()
+  } catch {
+    // Let the lightbox show whatever the browser can
+  }
+  if (imageRequest === request) document.getElementById('mediaLightboxImage').src = src
+}
+
+async function showThumbnail (filename, request) {
+  // Fade in the lightbox with the card's thumbnail, which has usually loaded already, because the image is taking a while
+
+  const imageEl = document.getElementById('mediaLightboxImage')
+  const src = getThumbnailURL(filename, getCardWidth())
+  const image = new Image()
+  image.src = src
+  try {
+    await image.decode()
+  } catch {
+    return // Keep waiting for the image
+  }
+  // Don't replace the image if it was ready first
+  if (imageRequest === request && fadeTimer !== null && !imageEl.getAttribute('src')) imageEl.src = src
+}
+
+function revealImage () {
+  // Show the image in the lightbox and its text at the same time. For an image with tiles, this happens when either the
+  // tiles or the smaller version is ready.
+
+  document.querySelectorAll('.lightbox-text').forEach((el) => {
+    el.style.opacity = '1'
+  })
+  document.getElementById('mediaLightboxImage').style.display = 'block'
+  fadeInLightbox()
+}
+
+async function showImage (filename) {
+  // Show an image in the lightbox, using tiles if it's very large. Loading all of a very large image can use more memory
+  // than the browser has, so if its tiles aren't ready, show a smaller version until they are.
+
+  const request = {}
+  imageRequest = request
+  const imageEl = document.getElementById('mediaLightboxImage')
+
+  while (true) {
+    let tiles
+    try {
+      tiles = await exCommon.makeHelperRequest({
+        method: 'GET',
+        endpoint: '/files/' + encodeURIComponent(filename) + '/tiles',
+        timeout: 5000
+      })
+    } catch {
+      tiles = { status: 'not_needed' }
+    }
+    if (imageRequest !== request) return // Something else has been opened, or the lightbox was closed
+
+    if (tiles.status === 'ready') {
+      imageTiles = tiles
+      setImage(`${tiles.url}/${tiles.preview}?v=${tiles.version}`, request)
+      mbTiles.open(tiles, imageEl, revealImage)
+      return
+    }
+    if (tiles.status === 'pending') {
+      // The card has usually loaded this already
+      if (!imageEl.getAttribute('src')) imageEl.src = getThumbnailURL(filename, getCardWidth())
+      await new Promise((resolve) => { setTimeout(resolve, 1000) })
+      if (imageRequest !== request) return
+      continue
+    }
+    if (tiles.status === 'unavailable') {
+      const width = Math.round(tiles.width * 4096 / Math.max(tiles.width, tiles.height))
+      setImage(getThumbnailURL(filename, width), request)
+      return
+    }
+    setImage('/content/' + filename, request)
+    return
+  }
+}
+
+function clearLightbox () {
+  // Stop loading or showing the image in the lightbox, and zoom out right away.
+  // resetZoom() zooms out smoothly, but a touch can stop that partway, so it can't be relied on for the next media.
+
+  clearTimeout(zoomAnimationTimer)
+  clearTimeout(wheelTimer)
+  clearTimeout(tapTimeout)
+  tapCount = 0
+  gesture = null
+  mouseDrag = null
+  for (const id of ['mediaLightboxImage', 'mediaLightboxVideo']) {
+    const el = document.getElementById(id)
+    el.classList.remove('smooth-zoom')
+    el.style.transform = ''
+  }
+  setZoom({ scale: 1, x: 0, y: 0 })
+
+  imageRequest = null
+  imageTiles = null
+  mbTiles.close()
+  document.getElementById('mediaLightboxImage').removeAttribute('src')
 }
 
 function fixLightboxTextSize (titleDiv, creditDiv) {
@@ -715,15 +858,16 @@ function getZoomElement () {
 }
 
 function getZoomSizes () {
-  // Return the size of the container and the size of the media within it before any zoom
+  // Return the size of the container, the size of the media within it before any zoom, and how far it can be zoomed in
 
   const mediaEl = getZoomElement()
   const container = { width: zoomContainer.clientWidth, height: zoomContainer.clientHeight }
-  const natural = {
+  const natural = imageTiles ?? {
     width: mediaEl.naturalWidth || mediaEl.videoWidth,
     height: mediaEl.naturalHeight || mediaEl.videoHeight
   }
-  return { container, media: mbZoom.fittedSize(natural, container) }
+  const media = mbZoom.fittedSize(natural, container)
+  return { container, media, maxScale: mbZoom.maxScale(natural, media) }
 }
 
 function resetZoom () {
@@ -743,7 +887,15 @@ function animateZoom (view) {
   clearTimeout(zoomAnimationTimer)
   zoomAnimationTimer = setTimeout(() => {
     mediaEl.classList.remove('smooth-zoom')
+    mbTiles.follow()
   }, 400)
+
+  const followAnimation = () => {
+    if (!mediaEl.classList.contains('smooth-zoom')) return
+    mbTiles.follow()
+    requestAnimationFrame(followAnimation)
+  }
+  if (imageTiles) requestAnimationFrame(followAnimation)
 }
 
 function stopZoomAnimation () {
@@ -763,7 +915,9 @@ function setZoom (view) {
 
   const { container, media } = getZoomSizes()
   zoomState = view
+  zoomedWidth = media.width
   getZoomElement().style.transform = `translate(${zoomState.x}px, ${zoomState.y}px) scale(${zoomState.scale})`
+  mbTiles.follow()
 
   // Safari sometimes doesn't clear the edges of the media's old position, which leaves lines behind as it shrinks.
   // Switching between two transparent colors makes it redraw the whole container. (Giving the media its own layer with
@@ -813,6 +967,29 @@ function changeFingers (event) {
     return
   }
 
+  settleZoom()
+}
+
+function resizeZoom () {
+  // Keep the same part of the media in the center when the screen is turned or resized
+
+  const { container, media, maxScale } = getZoomSizes()
+  if (!container.width || !container.height) return // The lightbox is closed
+
+  if (zoomState.scale > 1 && zoomedWidth && media.width !== zoomedWidth) {
+    const ratio = media.width / zoomedWidth
+    const scale = Math.min(zoomState.scale, maxScale)
+    const moved = ratio * scale / zoomState.scale
+    gesture = null
+    mouseDrag = null
+    stopZoomAnimation()
+    setZoom(mbZoom.limitPan({ scale, x: zoomState.x * moved, y: zoomState.y * moved }, media, container))
+  }
+}
+
+function settleZoom () {
+  // Move the media to where it should rest
+
   const { container, media } = getZoomSizes()
   const rest = mbZoom.limitPan(zoomState, media, container)
   if (rest.x !== zoomState.x || rest.y !== zoomState.y) animateZoom(rest)
@@ -835,7 +1012,64 @@ function moveFingers (event) {
 
   const start = gesture.fingers
   const factor = start.distance > 0 ? fingers.distance / start.distance : 1
-  setZoom(mbZoom.limitGesture(mbZoom.moveView(gesture.view, start, fingers, factor), getZoomSizes().media))
+  dragZoom(gesture.view, start, fingers, factor)
+}
+
+function dragZoom (view, from, to, factor) {
+  // Zoom by the given factor from the given view, while moving the part of the media at `from` to `to`
+
+  const { media, maxScale } = getZoomSizes()
+  setZoom(mbZoom.limitGesture(mbZoom.moveView(view, from, to, factor, maxScale), media))
+}
+
+function readMouse (event) {
+  // Return the position of the mouse relative to the center of the container
+
+  const rect = zoomContainer.getBoundingClientRect()
+  return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 }
+}
+
+function turnWheel (event) {
+  // Zoom into the place under the mouse
+
+  resetActivityTimer()
+  event.preventDefault()
+  stopZoomAnimation()
+
+  const mouse = readMouse(event)
+  dragZoom(zoomState, mouse, mouse, mbZoom.wheelFactor(event))
+  clearTimeout(wheelTimer)
+  wheelTimer = setTimeout(settleZoom, 200)
+}
+
+function pressMouse (event) {
+  // Start dragging the media with the mouse
+
+  if (event.button !== 0) return
+  event.preventDefault() // Otherwise, the browser drags a copy of the image
+  stopZoomAnimation()
+  clearTimeout(wheelTimer)
+  mouseDrag = { start: readMouse(event), view: zoomState, moved: false }
+}
+
+function moveMouse (event) {
+  if (!mouseDrag) return
+
+  resetActivityTimer()
+  const mouse = readMouse(event)
+  // Hands shift a little while clicking
+  if (Math.hypot(mouse.x - mouseDrag.start.x, mouse.y - mouseDrag.start.y) > 5) mouseDrag.moved = true
+  if (mouseDrag.moved) dragZoom(mouseDrag.view, mouseDrag.start, mouse, 1)
+}
+
+function releaseMouse () {
+  if (!mouseDrag) return
+
+  // The browser reports a click after this, which shouldn't close the lightbox if the media was dragged
+  ignoreClick = mouseDrag.moved
+  setTimeout(() => { ignoreClick = false }, 0)
+  mouseDrag = null
+  settleZoom()
 }
 
 function updateIndicatorAspectRatio (mediaEl) {
@@ -883,8 +1117,17 @@ let attractorType = 'image'
 let videoPlaying = false
 
 let zoomState = { scale: 1, x: 0, y: 0 }
+let zoomedWidth = 0 // The width of the media at a scale of 1 when zoomState was set
 let gesture = null // Where the fingers and the media were when the current touch gesture started
 let zoomAnimationTimer
+let wheelTimer
+let mouseDrag = null // Where the mouse and the media were when the mouse button was pressed
+let ignoreClick = false
+
+let lightboxTimer
+let fadeTimer = null // Set while the lightbox is waiting to fade in
+let imageRequest = null // Identifies the image being opened, so that an earlier one doesn't replace it
+let imageTiles = null // The tiles of the image being shown, if it has them
 let tapCount = 0
 let tapTimeout
 
@@ -920,11 +1163,12 @@ document.getElementById('attractorOverlay').addEventListener('transitionend', (e
     ev.target.style.display = 'none'
   }
 })
-document.getElementById('mediaLightboxImage').addEventListener('load', (ev) => {
-  document.querySelectorAll('.lightbox-text').forEach((el) => {
-    el.style.opacity = '1'
-  })
-  ev.target.style.display = 'block'
+document.getElementById('mediaLightboxImage').addEventListener('load', revealImage)
+document.getElementById('mediaLightboxImage').addEventListener('error', () => {
+  // The file is missing or damaged, so show the text without it
+  if (imageRequest === null) return
+  revealImage()
+  document.getElementById('mediaLightboxImage').style.display = 'none'
 })
 
 const zoomContainer = document.getElementById('zoomContainer')
@@ -932,6 +1176,7 @@ const zoomContainer = document.getElementById('zoomContainer')
 zoomContainer.addEventListener('click', (e) => {
   resetActivityTimer()
   e.stopPropagation()
+  if (ignoreClick) return
 
   tapCount++
   if (tapCount === 1) {
@@ -954,6 +1199,13 @@ for (const type of ['touchstart', 'touchend', 'touchcancel']) {
 }
 
 zoomContainer.addEventListener('touchmove', moveFingers, { passive: false })
+
+new ResizeObserver(resizeZoom).observe(zoomContainer)
+
+zoomContainer.addEventListener('wheel', turnWheel, { passive: false })
+zoomContainer.addEventListener('mousedown', pressMouse)
+window.addEventListener('mousemove', moveMouse)
+window.addEventListener('mouseup', releaseMouse)
 
 // Ensure zoom resets when closing lightbox
 document.querySelectorAll('.hideLightboxTrigger').forEach((el) => {

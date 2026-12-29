@@ -80,6 +80,16 @@ def get_v2_thumbnail(filename: str, width: str = "400", force_image: bool = Fals
     return FileResponse(thumbnail_path)
 
 
+@router.get('/files/{filename}/tiles')
+def get_tiles(filename: str):
+    """Return how to show an image that may be too large for a page to load. See tiles.get_status()."""
+
+    if not ex_files.filename_safe(filename):
+        return {"success": False, "reason": "unsafe_filename"}
+
+    return {"success": True, **apps_tiles.get_status(filename)}
+
+
 @router.post('/files/uploadThumbnail')
 def upload_thumbnail(files: list[UploadFile] = File(),
                      config: apps_config = Depends(get_config)):

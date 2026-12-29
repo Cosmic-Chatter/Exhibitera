@@ -199,6 +199,17 @@ body {
     transition: none;
     max-width: 100%;
 }
+#mediaLightboxTiles {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+#mediaLightboxTiles, #mediaLightboxTiles * {
+    /* The container handles touches for all media. OpenSeadragon turns them on for its own elements. */
+    pointer-events: none !important;
+}
 .smooth-zoom {
     transition: transform 0.4s ease-in-out !important;
 }

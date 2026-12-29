@@ -54,6 +54,7 @@ _queue: list[str] = []
 _job: _Job | None = None
 _thread: threading.Thread | None = None
 _ready = False  # Whether the images that were already here have been added to the queue
+_failed: dict[str, dict[str, int] | None] = {}  # The version of each image that couldn't be cut up since Apps started
 
 
 def start() -> None:
@@ -151,11 +152,36 @@ def rename(old_name: str, new_name: str) -> None:
 def is_large(filename: str) -> bool:
     """Return whether the given content file is an image that is large enough to need tiles."""
 
-    try:
-        with Image.open(ex_files.get_path(["content", filename], user_file=True)) as image:
-            return _needs_tiles(image)
-    except Exception:  # Damaged, or a format that Pillow doesn't read, such as SVG. Bad files raise all kinds of errors.
-        return False
+    return _get_large_size(filename) is not None
+
+
+def get_status(filename: str) -> dict[str, Any]:
+    """Describe how a page should show the given content file, and make its tiles next if they're missing.
+
+    The status is one of:
+    - not_needed: use the file itself
+    - ready: use the tiles, which are at <url>/tiles/<level>/<column>_<row>.<format>
+    - pending: the tiles are being made, so ask again soon
+    - unavailable: the tiles can't be made, but the file is too large for a page to load
+    """
+
+    info = get_info(filename)
+    if info is not None:
+        # The version keeps browsers from reusing the tiles of an image that has been replaced
+        return {"status": "ready", "url": f"/thumbnails/tiles/{os.path.basename(_get_folder(filename))}",
+                "version": str(info["source"]["modified"]),
+                **{key: info[key] for key in ("width", "height", "tile_size", "overlap", "format", "preview")}}
+
+    size = _get_large_size(filename)
+    if size is None:
+        return {"status": "not_needed"}
+
+    source = _get_source(filename)
+    with _condition:
+        possible = _thread is not None and _failed.get(filename) != source
+    if possible:
+        request(filename)
+    return {"status": "pending" if possible else "unavailable", "width": size[0], "height": size[1]}
 
 
 def get_info(filename: str) -> dict[str, Any] | None:
@@ -201,10 +227,16 @@ def _load_info(filename: str) -> dict[str, Any] | None:
     return info if isinstance(info, dict) else None
 
 
-def _needs_tiles(image: Image.Image) -> bool:
-    # These formats are the ones that can be animated. Others with several images only show the first.
-    animated = image.format in ("GIF", "PNG", "WEBP") and getattr(image, "is_animated", False)
-    return max(image.size) > LARGE_SIZE and not animated
+def _get_large_size(filename: str) -> tuple[int, int] | None:
+    """Return the width and height of an image that is large enough to need tiles, or None for any other file."""
+
+    try:
+        with Image.open(ex_files.get_path(["content", filename], user_file=True)) as image:
+            # These formats are the ones that can be animated. Others with several images only show the first.
+            animated = image.format in ("GIF", "PNG", "WEBP") and getattr(image, "is_animated", False)
+            return image.size if max(image.size) > LARGE_SIZE and not animated else None
+    except Exception:  # Damaged, or a format that Pillow doesn't read, such as SVG. Bad files raise all kinds of errors.
+        return None
 
 
 def _is_current(info: dict[str, Any], source: dict[str, int] | None) -> bool:
@@ -231,12 +263,18 @@ def _run() -> None:
             if _thread is not threading.current_thread():
                 return
             _job = job = _Job(_queue.pop(0))
+        source = _get_source(job.filename)
+        success = False
         try:
-            _process(job)
+            success = _process(job)
         except Exception:  # Exhibits run unattended, so one bad image can't be allowed to stop the rest
             logging.exception("tiles: could not make tiles for %s", job.filename)
         finally:
             with _condition:
+                if success or job.cancelled:
+                    _failed.pop(job.filename, None)
+                else:
+                    _failed[job.filename] = source
                 _job = None
                 _condition.notify_all()
 
@@ -259,18 +297,20 @@ def _add_existing_images() -> None:
         _queue.extend(name for name in images if name not in _queue)
 
 
-def _process(job: _Job) -> None:
-    """Make tiles for one image, if it needs them."""
+def _process(job: _Job) -> bool:
+    """Make tiles for one image, if it needs them. Return False if it still needs them afterwards."""
 
     source = _get_source(job.filename)
     info = _load_info(job.filename)
-    if source is None or (info is not None and _is_current(info, source)):
-        return
+    if source is None:
+        return True
+    if info is not None and _is_current(info, source):
+        return "error" not in info
     if info is not None:
         delete(job.filename)  # The image has been replaced
 
     if not is_large(job.filename):
-        return
+        return True
     path = ex_files.get_path(["content", job.filename], user_file=True)
     with Image.open(path) as image:
         width, height = image.size
@@ -281,10 +321,10 @@ def _process(job: _Job) -> None:
     if psutil.virtual_memory().available < memory:
         logging.warning("tiles: not enough free memory for %s, which needs %s", job.filename,
                         ex_files.convert_bytes_to_readable(memory))
-        return
+        return False
     if shutil.disk_usage(root).free < width * height + FREE_SPACE:
         logging.warning("tiles: not enough free disk space for %s", job.filename)
-        return
+        return False
 
     logging.info("tiles: starting %s (%s x %s)", job.filename, width, height)
     started = time.monotonic()
@@ -297,13 +337,16 @@ def _process(job: _Job) -> None:
 
         with _condition:
             # Don't keep the tiles of an image that changed while we were working on it
-            if not job.cancelled and _get_source(job.filename) == source:
+            if _get_source(job.filename) != source:
+                job.cancelled = True
+            if not job.cancelled:
                 delete(job.filename)
                 os.rename(temp_folder, _get_folder(job.filename))
                 if "error" in info:
                     logging.error("tiles: %s can't be cut into tiles: %s", job.filename, info["error"])
                 else:
                     logging.info("tiles: finished %s in %.0f seconds", job.filename, time.monotonic() - started)
+        return "error" not in info
     finally:
         shutil.rmtree(temp_folder, ignore_errors=True)
 

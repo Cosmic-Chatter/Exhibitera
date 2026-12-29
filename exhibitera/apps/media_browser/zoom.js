@@ -4,7 +4,7 @@
 // its container. Points are also relative to the center of the container. Sizes are {width, height} in pixels.
 
 export const MIN_SCALE = 1
-export const MAX_SCALE = 5
+export const MAX_SCALE = 5 // Unless the media has more detail than that. See maxScale().
 
 export function fittedSize (natural, container) {
   // Return the size of the media at a scale of 1, when it fills as much of the container as its shape allows
@@ -12,6 +12,12 @@ export function fittedSize (natural, container) {
   if (!natural.width || !natural.height) return { ...container }
   const ratio = Math.min(container.width / natural.width, container.height / natural.height)
   return { width: natural.width * ratio, height: natural.height * ratio }
+}
+
+export function maxScale (natural, media) {
+  // Return how far the media can be zoomed in: at least until each of its pixels fills a CSS pixel
+
+  return Math.max(MAX_SCALE, (natural.width || 0) / media.width)
 }
 
 export function limitPan (view, media, container) {
@@ -40,16 +46,37 @@ function clampPan (view, max) {
   return { scale: view.scale, x: clamp(view.x, max.x), y: clamp(view.y, max.y) }
 }
 
-export function moveView (view, from, to, factor = 1) {
+export function moveView (view, from, to, factor = 1, max = MAX_SCALE) {
   // Zoom by the given factor while moving the part of the media at the point `from` to the point `to`
 
-  const scale = Math.min(Math.max(view.scale * factor, MIN_SCALE), MAX_SCALE)
+  const scale = Math.min(Math.max(view.scale * factor, MIN_SCALE), max)
   const applied = scale / view.scale // Less than what was asked for if we've reached a limit
 
   return {
     scale,
     x: to.x - (from.x - view.x) * applied,
     y: to.y - (from.y - view.y) * applied
+  }
+}
+
+export function wheelFactor (event) {
+  // Return how much to zoom for a turn of the mouse wheel. Browsers also report pinching a trackpad as a wheel event,
+  // with the Ctrl key held and much smaller distances.
+
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 600 : 1)
+  const limited = Math.min(Math.max(pixels, -200), 200)
+  return Math.exp(-limited * (event.ctrlKey && Math.abs(limited) < 50 ? 0.01 : 0.002))
+}
+
+export function viewport (view, media, container) {
+  // Return the view as OpenSeadragon describes it: the zoom is how many times wider the media is than the container,
+  // and x and y are the part of the media at the center of the container, as fractions of the media's width
+
+  const width = media.width * view.scale
+  return {
+    zoom: width / container.width,
+    x: 0.5 - view.x / width,
+    y: media.height / media.width / 2 - view.y / width
   }
 }
 

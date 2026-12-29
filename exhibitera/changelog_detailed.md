@@ -6,11 +6,39 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
-### Very large images: tiles made in the background
-_2026-12-27. Groundwork: Media Browser's lightbox doesn't use the tiles yet. Not yet tried on Windows, Linux or a Raspberry Pi._
+### Media Browser: very large images in the lightbox
+_2026-12-28. Tested with a 20,000 x 20,000 image in Microsoft Edge on a Mac and in Safari on a simulated iPad, and with another large image on a real iPad. Not yet tried on an exhibit PC._
 
 **New**
-- Apps cuts images with more than 4,096 pixels on a side into small tiles, so that pages can later show them without loading the whole image.
+- The lightbox shows images with more than 4,096 pixels on a side by loading only the tiles that are on the screen.
+- Large images can be zoomed in until each of their pixels fills one CSS pixel, instead of stopping at 5x. A 20,000-pixel image reaches about 20x to 37x, depending on the screen. Images that aren't as large still stop at 5x, unless they have more detail than that.
+- A mouse wheel or trackpad pinch zooms into the place under the pointer, and dragging with the mouse moves the image. This also works for videos.
+- If an image's tiles are still being made, the lightbox shows its thumbnail and switches to the tiles when they're ready. If tiles can't be made, it shows a version with up to 4,096 pixels on a side. It never loads a very large original.
+
+**Fixed**
+- Turning or resizing the screen while zoomed in moved a different part of the media into view.
+- Opening an image within half a second of closing another made the lightbox disappear.
+- Touching the media while the lightbox faded out stopped it from zooming out, so the next media opened partly zoomed in.
+- The lightbox sometimes appeared at once instead of fading in. This affected all media.
+- The lightbox faded in before the image was ready, so the page darkened and then the image popped in. Now it waits for the image. If that takes more than 0.4 seconds, it fades in with the card's thumbnail, which is replaced once the image is ready.
+- If an image's file is missing or damaged, the lightbox still shows its title, caption and credit.
+
+**Good to know**
+- Pinch, pan, double tap and tap to close work as before, for all media.
+- A large image and its title, caption and credit appear together, once there's enough of the image to fill the view.
+- Large photos with very vivid colors can look slightly less vivid on wide-color screens, since tiles use sRGB.
+
+**Technical**
+- Adds OpenSeadragon 6.1.1 (BSD license) in `apps/js/openseadragon.min.js`. It's bundled, so it works offline.
+- `apps/media_browser/tile_viewer.js` uses it only to load and draw tiles. It copies the position of the lightbox's `<img>`, so the gesture code in `media_browser.js` and `zoom.js` controls every kind of media.
+- New internal request: `GET /internal/files/{filename}/tiles`. No API functions were added for Hub.
+- Tests: `apps/tests/unit/media_browser_tiles_test.py` and additions to `tiles_test.py`
+
+### Very large images: tiles made in the background
+_2026-12-27. Not yet tried on Windows, Linux or a Raspberry Pi._
+
+**New**
+- Apps cuts images with more than 4,096 pixels on a side into small tiles, so that pages can show them without loading the whole image.
 - Images that are already present get tiles the next time Apps starts. Images that are uploaded, replaced or copied from Hub get them right away.
 - Images added to the content folder by hand get them when Apps first makes a thumbnail for them, or the next time it starts.
 

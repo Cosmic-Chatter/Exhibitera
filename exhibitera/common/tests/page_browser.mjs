@@ -63,7 +63,10 @@ export async function openPage (site, page, { search = '' } = {}) {
 
   window.matchMedia = () => ({ matches: false, addEventListener () {}, removeEventListener () {} })
   window.FontFace = class { constructor (family) { this.family = family } }
+  window.resizeObservers = [] // Tests call these to resize the page
   window.ResizeObserver = class {
+    constructor (callback) { window.resizeObservers.push(callback) }
+
     observe (target) {
       // As in browsers, observing something that isn't an element is an error
       if (!(target instanceof window.Element)) {
