@@ -18,6 +18,7 @@ import requests
 import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
 import exhibitera.apps.config as apps_config
+import exhibitera.apps.features.tiles as apps_tiles
 import exhibitera.apps.features.utilities as apps_utilities
 
 ffmpeg_path: str
@@ -147,10 +148,14 @@ def delete_file(file: str, absolute: bool = False):
         return
 
     logging.info("Deleting file: %s", file_path)
+    if not absolute:
+        apps_tiles.cancel(file)
     with ex_config.binary_file_lock:
         os.remove(file_path)
 
     delete_thumbnails(file)
+    if not absolute:
+        apps_tiles.delete(file)
 
 
 def delete_thumbnails(file: str):
@@ -189,6 +194,9 @@ def rename_file(old_name: str, new_name: str, absolute: bool = False):
             "reason": f"File {new_path} already exists."
         }
 
+    if not absolute:
+        apps_tiles.cancel(old_name)
+
     load_thumbnail_archive()
     if old_name in apps_config.thumbnail_archive:
         apps_config.thumbnail_archive[new_name] = {}
@@ -214,6 +222,8 @@ def rename_file(old_name: str, new_name: str, absolute: bool = False):
             ex_files.write_json(apps_config.thumbnail_archive, archive_path)
 
     os.rename(old_path, new_path)
+    if not absolute:
+        apps_tiles.rename(old_name, new_name)
     return {"success": True}
 
 
@@ -320,13 +330,20 @@ def create_thumbnail(filename: str,
             thumb_filename = get_thumbnail_name(filename, width=width)
             thumb_path = ex_files.get_path(['thumbnails', 'v2', thumb_filename], user_file=True)
 
-            proc = subprocess.Popen([ffmpeg_path, "-y", "-i", file_path, "-vf", f"scale={width}:-1", thumb_path],
-                                    creationflags=apps_utilities.get_subprocess_flags())
-            if block:
-                try:
-                    proc.communicate(timeout=3600)  # 1 hour
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+            # Very large images have a smaller version, which is much faster to use
+            preview = apps_tiles.get_preview(filename)
+            if preview is None:
+                apps_tiles.request(filename)  # In case it was added without going through Apps
+            use_preview = preview is not None and str(width).isdigit() and int(width) <= preview[1]
+            _create_image_thumbnail(preview[0] if use_preview else file_path, thumb_path, width, block)
+
+            if block and not os.path.exists(thumb_path) and apps_tiles.is_large(filename):
+                # FFmpeg can't read the largest images, so use the smaller version once it's ready
+                apps_tiles.wait(filename, 60)
+                preview = apps_tiles.get_preview(filename)
+                if preview is None:
+                    return False, "could_not_create"
+                _create_image_thumbnail(preview[0], thumb_path, width, block)
             update_thumbnail_archive(filename, width, thumb_filename)
         elif mimetype == "video":
             thumb_filename_image = get_thumbnail_name(filename, width=width, force_image=True)
@@ -390,6 +407,18 @@ def create_thumbnail(filename: str,
         return False, 'ImportError'
 
     return True, ""
+
+
+def _create_image_thumbnail(image_path: str, thumb_path: str, width: int | str, block: bool) -> None:
+    """Use FFmpeg to save a smaller version of an image."""
+
+    proc = subprocess.Popen([ffmpeg_path, "-y", "-i", image_path, "-vf", f"scale={width}:-1", thumb_path],
+                            creationflags=apps_utilities.get_subprocess_flags())
+    if block:
+        try:
+            proc.communicate(timeout=3600)  # 1 hour
+        except subprocess.TimeoutExpired:
+            proc.kill()
 
 
 def create_definition_thumbnail_video_from_frames(frames: list, filename: str, duration: float = 5) -> bool:
@@ -666,7 +695,8 @@ def check_directory_structure():
                 logging.error("Unable to create the %s directory. Check that Apps has write permission.", directory)
 
     sub_dirs = [ex_files.get_path(["thumbnails", "v2"], user_file=True),
-                ex_files.get_path(["thumbnails", "definitions"], user_file=True)
+                ex_files.get_path(["thumbnails", "definitions"], user_file=True),
+                ex_files.get_path(["thumbnails", "tiles"], user_file=True)
                 ]
     for sub_dir in sub_dirs:
         try:

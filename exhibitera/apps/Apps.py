@@ -22,6 +22,7 @@ import exhibitera.apps.features.files as apps_files
 import exhibitera.apps.features.legacy as apps_legacy
 import exhibitera.apps.features.utilities as apps_utilities
 import exhibitera.apps.features.system as apps_system
+import exhibitera.apps.features.tiles as apps_tiles
 
 # API modules
 from exhibitera.apps.api.core import core as core_api
@@ -219,6 +220,8 @@ def start_app(port=None, with_webview: bool = True):
 
     If with_webview is True, start as a daemon thread so that when the webview closes, the app shuts down.
     """
+
+    apps_tiles.start()
 
     if with_webview is True:
         apps_config.server_process = threading.Thread(target=_start_server, daemon=True, kwargs={"port": port})

@@ -15,6 +15,7 @@ import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
 import exhibitera.apps.config as apps_config
 import exhibitera.apps.features.files as apps_files
+import exhibitera.apps.features.tiles as apps_tiles
 import exhibitera.apps.features.utilities as apps_utilities
 
 router = APIRouter()
@@ -134,7 +135,12 @@ async def retrieve_file(file_url: Annotated[str, Body(description="The URL of th
         return {"success": False, "reason": "invalid_url"}
 
     path = ex_files.get_path(path_list, user_file=True)
+    is_content = len(path_list) == 2 and path_list[0] == "content"
+    if is_content:
+        apps_tiles.cancel(path_list[1])
     success = ex_files.download_file(file_url, path)
+    if is_content:
+        apps_tiles.request(path_list[1])
 
     return {"success": success}
 
@@ -202,6 +208,8 @@ def upload_files(files: list[UploadFile] = File(),
         file_path = ex_files.get_path(path_with_filename, user_file=True)
         replacing = os.path.exists(file_path)
         logging.info("Saving uploaded file to %s", file_path)
+        if path == ['content']:
+            apps_tiles.cancel(filename)
         with ex_config.binary_file_lock:
             try:
                 with open(file_path, 'wb') as out_file:
@@ -212,6 +220,8 @@ def upload_files(files: list[UploadFile] = File(),
         # The old file's thumbnails would otherwise be kept
         if replacing and path == ['content']:
             apps_files.delete_thumbnails(filename)
+        if path == ['content']:
+            apps_tiles.request(filename)
     return {"success": True, "skipped": skipped}
 
 
