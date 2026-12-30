@@ -546,6 +546,7 @@ function addItem (details = {}, after = '') {
     custom_thumbnail: details?.custom_thumbnail ?? '',
     filename: details?.filename ?? '',
     filter_data: {},
+    use_original_image: details?.use_original_image ?? false,
     uuid
   }
 
@@ -658,6 +659,7 @@ function editItem (itemUUID) {
 
   fileSelect.innerText = itemDef?.filename || 'Select File' // Default for '' or null
   thumbSelect.innerText = itemDef?.custom_thumbnail || 'Select File' // Default for '' or null
+  document.getElementById('editItemUseOriginalCheckbox').checked = itemDef?.use_original_image ?? false
 
   // Media file preview
   if (itemDef.filename && itemDef.filename !== '') {
@@ -1394,6 +1396,16 @@ document.getElementById('editItemThumbnailDelete').addEventListener('click', () 
   exSetup.updateWorkingDefinition(['content', uuid, 'custom_thumbnail'], '')
   document.getElementById('editItemThumbnailSelect').innerText = 'Select File'
   document.getElementById('editItemThumbPreviewImage').style.display = 'none'
+  exSetup.previewDefinition(true)
+})
+
+document.getElementById('editItemUseOriginalCheckbox').addEventListener('change', (event) => {
+  // Handle choosing whether the lightbox shows the original image instead of its tiles
+
+  const uuid = document.getElementById('editPane').dataset.uuid
+  if (!uuid || uuid === '') return
+
+  exSetup.updateWorkingDefinition(['content', uuid, 'use_original_image'], event.target.checked)
   exSetup.previewDefinition(true)
 })
 

@@ -22,8 +22,9 @@ NOT_NEEDED = {"success": True, "status": "not_needed"}
 DEFINITION = {
     "uuid": "test", "app": "media_browser", "language_order": ["en"],
     "languages": {"en": {"code": "en", "display_name": "English", "content": {}}},
-    "content": {name: {"uuid": name, "filename": f"{name}.jpg", "custom_thumbnail": ""} for name in ("a", "b")},
-    "content_order": ["a", "b"],
+    "content": {name: {"uuid": name, "filename": f"{name}.jpg", "custom_thumbnail": ""} for name in ("a", "b")} |
+               {"c": {"uuid": "c", "filename": "c.jpg", "custom_thumbnail": "", "use_original_image": True}},
+    "content_order": ["a", "b", "c"],
     "style": {"background": {"mode": "color", "color": "#fff"}, "color": {}, "font": {}, "layout": {}, "text_size": {}},
     "behavior": {}, "attractor": ""
 }
@@ -242,6 +243,12 @@ class TestLightbox:
 
         assert result["visibility"] == ""
         assert result["extra"]["text"] == "0"  # Until the smaller version has loaded
+
+    def test_the_original_can_be_used_instead_of_tiles(self):
+        result = self.run("await open(2)", {"c.jpg": [READY]})
+
+        assert result["errors"] == []
+        assert (result["src"], result["opened"]) == ("/content/c.jpg", 0)
 
     def test_transparent_images_have_no_lines_between_tiles(self):
         assert self.run("await open(0)", {"a.jpg": [READY | {"format": "webp"}]})["rounding"] == 2

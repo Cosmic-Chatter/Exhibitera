@@ -13,7 +13,8 @@ _2026-12-28. Tested with a 20,000 x 20,000 image in Microsoft Edge on a Mac and 
 - The lightbox shows images with more than 4,096 pixels on a side by loading only the tiles that are on the screen.
 - Large images can be zoomed in until each of their pixels fills one CSS pixel, instead of stopping at 5x. A 20,000-pixel image reaches about 20x to 37x, depending on the screen. Images that aren't as large still stop at 5x, unless they have more detail than that.
 - A mouse wheel or trackpad pinch zooms into the place under the pointer, and dragging with the mouse moves the image. This also works for videos.
-- If an image's tiles are still being made, the lightbox shows its thumbnail and switches to the tiles when they're ready. If tiles can't be made, it shows a version with up to 4,096 pixels on a side. It never loads a very large original.
+- If an image's tiles are still being made, the lightbox shows its thumbnail and switches to the tiles when they're ready. If tiles can't be made, it shows a version with up to 4,096 pixels on a side. It never loads a very large original, unless the item is set to use it.
+- Items have a "Use original image" checkbox on the setup page, below the custom thumbnail. The lightbox then loads the original file instead of its tiles. It's off by default, and meant for images whose colors look wrong.
 
 **Fixed**
 - Turning or resizing the screen while zoomed in moved a different part of the media into view.
@@ -26,13 +27,14 @@ _2026-12-28. Tested with a 20,000 x 20,000 image in Microsoft Edge on a Mac and 
 **Good to know**
 - Pinch, pan, double tap and tap to close work as before, for all media.
 - A large image and its title, caption and credit appear together, once there's enough of the image to fill the view.
-- Large photos with very vivid colors can look slightly less vivid on wide-color screens, since tiles use sRGB.
+- Large photos with very vivid colors can look slightly less vivid on wide-color screens, since tiles use sRGB. "Use original image" avoids this, but a very large original can load slowly or fail to appear, especially on iPads.
 
 **Technical**
 - Adds OpenSeadragon 6.1.1 (BSD license) in `apps/js/openseadragon.min.js`. It's bundled, so it works offline.
 - `apps/media_browser/tile_viewer.js` uses it only to load and draw tiles. It copies the position of the lightbox's `<img>`, so the gesture code in `media_browser.js` and `zoom.js` controls every kind of media.
 - New internal request: `GET /internal/files/{filename}/tiles`. No API functions were added for Hub.
-- Tests: `apps/tests/unit/media_browser_tiles_test.py` and additions to `tiles_test.py`
+- New item property in definitions: `use_original_image`. Definitions without it use tiles.
+- Tests: `apps/tests/unit/media_browser_tiles_test.py`, `media_browser_setup_test.py` and additions to `tiles_test.py`
 
 ### Very large images: tiles made in the background
 _2026-12-27. Not yet tried on Windows, Linux or a Raspberry Pi._

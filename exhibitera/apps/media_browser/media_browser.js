@@ -364,7 +364,13 @@ function displayMedia (uuid) {
   const caption = def.languages?.[currentLang].content?.[uuid]?.caption ?? ''
   const credit = def.languages?.[currentLang].content?.[uuid]?.credit ?? ''
 
-  showMediaInLightbox(obj.filename, { title, caption, credit, thumbnail: obj?.custom_thumbnail })
+  showMediaInLightbox(obj.filename, {
+    title,
+    caption,
+    credit,
+    thumbnail: obj?.custom_thumbnail,
+    useOriginal: obj?.use_original_image
+  })
 }
 
 function updateParser (update) {
@@ -640,7 +646,7 @@ function showMediaInLightbox (media, details = {}) {
     }
   } else if (mimetype === 'image') {
     imageEl.style.opacity = 1
-    showImage(media)
+    showImage(media, details.useOriginal)
   } else if (mimetype === 'video') {
     videoPlaying = true
     videoEl.src = '/content/' + media
@@ -715,13 +721,19 @@ function revealImage () {
   fadeInLightbox()
 }
 
-async function showImage (filename) {
+async function showImage (filename, useOriginal = false) {
   // Show an image in the lightbox, using tiles if it's very large. Loading all of a very large image can use more memory
   // than the browser has, so if its tiles aren't ready, show a smaller version until they are.
+  // useOriginal always loads the whole image, since the colors of tiles can differ slightly from the original.
 
   const request = {}
   imageRequest = request
   const imageEl = document.getElementById('mediaLightboxImage')
+
+  if (useOriginal) {
+    setImage('/content/' + filename, request)
+    return
+  }
 
   while (true) {
     let tiles
