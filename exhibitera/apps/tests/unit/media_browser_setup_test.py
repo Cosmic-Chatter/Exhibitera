@@ -23,11 +23,14 @@ DEFINITION = {
 }
 
 
-def run_setup(script: str) -> dict:
-    """Open the definition on the setup page and run script, which can use select(uuid) to choose an item."""
+def run_setup(script: str, **changes) -> dict:
+    """Open the definition on the setup page and run script, which can use select(uuid) to choose an item.
+
+    changes are made to the definition first.
+    """
 
     return page_scripts.run(f"""
-        const definition = {json.dumps(DEFINITION)}
+        const definition = {json.dumps(DEFINITION | changes)}
         globalThis.server = (method, url) => {{
           const path = new URL(url).pathname
           if (path === '/internal/system/configuration') return {{ body: {{ app: {{}}, system: {{ standalone: true }} }} }}
@@ -122,6 +125,18 @@ def test_missing_subtitles_are_reported():
     """)
 
     assert result == {"errors": [], "missing": ["lab.vtt"]}
+
+
+@pytest.mark.parametrize("attractor, missing", [("gone.jpg", ["gone.jpg", "lab.vtt"]), ("fossil.jpg", ["lab.vtt"]),
+                                                ("", ["lab.vtt"])])
+def test_a_missing_attractor_is_reported(attractor, missing):
+    result = run_setup("""
+        byID('checkContentButton').click()
+        await browser.wait(100)
+        extra.missing = [...window.document.querySelectorAll('#missingContentList li')].map((li) => li.textContent)
+    """, attractor=attractor)
+
+    assert result == {"errors": [], "missing": missing}
 
 
 def run_app(style: dict, script: str) -> dict:

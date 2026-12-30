@@ -561,12 +561,7 @@ function showAttractor () {
   resetZoom()
   clear()
 
-  if (!attractorAvailable) return
-  if (attractorType === 'video') {
-    playAttractorVideo()
-  } else {
-    fadeInAttractor()
-  }
+  if (attractorAvailable) startAttractor()
 }
 
 function isMediaPlaying () {
@@ -583,15 +578,19 @@ function isMediaPlaying () {
   return hasPlayed
 }
 
-async function playAttractorVideo () {
-  // Show the attractor once its video is playing. If it can't play, the grid stays visible.
+async function startAttractor () {
+  // Show the attractor once its file is ready. If the file is missing or damaged, the grid stays visible.
 
   const video = document.getElementById('attractorVideo')
   const timer = inactivityTimer
-  if (video.error) video.load() // Try again, since the problem may have been temporary
 
   try {
-    await video.play()
+    if (attractorType === 'video') {
+      if (video.error) video.load() // Try again, since the problem may have been temporary
+      await video.play()
+    } else if (attractorImageFailed) {
+      await reloadAttractorImage()
+    }
   } catch {
     return
   }
@@ -599,8 +598,19 @@ async function playAttractorVideo () {
   if (inactivityTimer === timer) {
     fadeInAttractor()
   } else {
-    video.pause() // The video took a while to start, and a visitor has arrived
+    video.pause() // The attractor took a while to be ready, and a visitor has arrived
   }
+}
+
+function reloadAttractorImage () {
+  // Try again to load the attractor image, since the problem may have been temporary
+
+  const image = document.getElementById('attractorImage')
+  return new Promise((resolve, reject) => {
+    image.onload = resolve
+    image.onerror = reject
+    image.src = image.getAttribute('src') // Setting it again makes the browser request it again
+  })
 }
 
 function fadeInAttractor () {
@@ -1163,6 +1173,7 @@ let inactivityTimer = null
 let inactivityTimeout = 30000
 let attractorAvailable = false
 let attractorType = 'image'
+let attractorImageFailed = false
 let lastMediaTime = 0 // How far the video or audio in the lightbox had played when it was last checked
 
 let zoomState = { scale: 1, x: 0, y: 0 }
@@ -1205,10 +1216,14 @@ document.getElementById('mediaLightboxVideo').addEventListener('ended', (event) 
 document.getElementById('mediaLightboxAudio').addEventListener('ended', (event) => {
   resetActivityTimer()
 })
-document.getElementById('attractorVideo').addEventListener('error', () => {
-  // The video is missing or damaged, so don't leave an empty attractor covering the grid
-  document.getElementById('attractorOverlay').style.opacity = 0
-})
+for (const id of ['attractorImage', 'attractorVideo']) {
+  document.getElementById(id).addEventListener('error', () => {
+    // The file is missing or damaged, so don't leave an empty attractor covering the grid
+    document.getElementById('attractorOverlay').style.opacity = 0
+  })
+}
+document.getElementById('attractorImage').addEventListener('error', () => { attractorImageFailed = true })
+document.getElementById('attractorImage').addEventListener('load', () => { attractorImageFailed = false })
 document.getElementById('attractorOverlay').addEventListener('transitionend', (ev) => {
   if (parseInt(ev.target.style.opacity) === 0) {
     ev.target.style.display = 'none'

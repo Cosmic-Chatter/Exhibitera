@@ -6,6 +6,20 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: missing attractor
+_2026-12-29. Tested in Microsoft Edge on a Mac. Not yet tried on an iPad or on a real exhibit._
+
+**Fixed**
+- If the attractor image was missing or damaged, an empty attractor covered the grid when the app started and after each visitor. Now, the grid is shown.
+- _Check for missing files_ on the setup page now includes the attractor.
+
+**Good to know**
+- The app tries the image again after each visitor, as it does for an attractor video.
+
+**Technical**
+- `startAttractor()` replaces `playAttractorVideo()` and handles both kinds of attractor.
+- Tests: additions to `apps/tests/unit/media_browser_inactivity_test.py` and `media_browser_setup_test.py`
+
 ### Media Browser: inactivity timeout when a video can't play
 _2026-12-29. Tested in Microsoft Edge on a Mac. Not yet tried on an iPad or on a real exhibit._
 

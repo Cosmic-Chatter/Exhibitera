@@ -1,6 +1,6 @@
-"""Verify that Media Browser gets ready for the next visitor when a visitor leaves, even if a video can't play.
+"""Verify that Media Browser gets ready for the next visitor when a visitor leaves, even if a file can't be shown.
 
-Otherwise, a missing or damaged video would leave the exhibit showing the last visitor's item until someone touched it.
+Otherwise, a missing or damaged file would leave the exhibit showing the last visitor's item until someone touched it.
 """
 
 # Standard modules
@@ -148,3 +148,67 @@ def test_a_slow_attractor_video_does_not_cover_a_new_visitor():
         report({ errors: browser.errors, overlay: overlayShown(), paused })
     """, attractor="attractor.mp4")
     assert result == {"errors": [], "overlay": False, "paused": True}
+
+
+IMAGE_ATTRACTOR = """
+    // jsdom doesn't load images, so say how each request turns out
+    const image = byID('attractorImage')
+    let requests = 0
+    let outcome = 'error'
+    const answer = () => { image.dispatchEvent(new window.Event(outcome)) }
+    const setSource = image.setAttribute.bind(image)
+    Object.defineProperty(image, 'src', { set (value) {
+      setSource('src', value)
+      requests += 1
+      setTimeout(answer, 0)
+    } })
+    const fadeOut = () => { if (overlay.style.opacity === '0') overlay.style.display = 'none' }
+"""
+
+
+def test_a_missing_attractor_image_does_not_cover_the_grid():
+    result = run(IMAGE_ATTRACTOR + """
+        answer()
+        fadeOut()
+        const atStart = overlay.style.display !== 'none'
+        open(0)
+        set(byID('mediaLightboxVideo'), { paused: true })
+        await browser.wait(50)
+        const opened = isOpen()
+        await leave()
+        report({ errors: browser.errors, atStart, opened, lightbox: isOpen(), overlay: overlayShown(), requests })
+    """, attractor="attractor.jpg")
+    assert result == {"errors": [], "atStart": False, "opened": True, "lightbox": False, "overlay": False,
+                      "requests": 1}
+
+
+def test_an_attractor_image_that_loads_again_is_shown():
+    result = run(IMAGE_ATTRACTOR + """
+        answer()
+        fadeOut()
+        outcome = 'load'
+        touch()
+        await leave()
+        const recovered = overlayShown()
+        overlay.click()
+        await browser.wait(400) // The timeout starts after the attractor fades out
+        fadeOut()
+        await leave()
+        report({ errors: browser.errors, recovered, shownAgain: overlayShown(), requests })
+    """, attractor="attractor.jpg")
+    assert result == {"errors": [], "recovered": True, "shownAgain": True, "requests": 1}
+
+
+def test_a_working_attractor_image_shows_after_the_timeout():
+    result = run(IMAGE_ATTRACTOR + """
+        outcome = 'load'
+        answer()
+        const atStart = overlay.style.opacity !== '0'
+        overlay.click()
+        await browser.wait(50)
+        fadeOut()
+        const touched = overlayShown()
+        await leave()
+        report({ errors: browser.errors, atStart, touched, afterTimeout: overlayShown(), requests })
+    """, attractor="attractor.jpg")
+    assert result == {"errors": [], "atStart": True, "touched": False, "afterTimeout": True, "requests": 0}

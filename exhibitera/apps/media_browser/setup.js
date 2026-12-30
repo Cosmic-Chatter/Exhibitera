@@ -1034,6 +1034,7 @@ async function checkContentExists () {
 
   // Loop through the items and collect all media files listed
   const media = new Set()
+  if ((def.attractor ?? '').trim() !== '') media.add(def.attractor)
 
   for (const uuid of def.content_order) {
     const item = def.content[uuid]

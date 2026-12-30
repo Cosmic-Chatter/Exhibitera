@@ -828,7 +828,7 @@ function setSubtitlesFromModal (filename) {
   const itemUUID = modal.dataset.uuid
 
   exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles'], filename ? { filename } : {})
-  document.getElementById('subttileButton_' + itemUUID).innerHTML = filename ? 'Configure subtitles' : 'Add subtitles'
+  document.getElementById('subttileButton_' + itemUUID).textContent = filename ? 'Configure subtitles' : 'Add subtitles'
   exSetup.previewDefinition(true)
   exUtilities.hideModal(modal)
 }
