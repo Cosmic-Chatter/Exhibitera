@@ -285,7 +285,7 @@ async function convertVideo () {
 
   exCommon.makeHelperRequest({
     method: 'POST',
-    endpoint: '/files/' + filename + '/convertVideoToFrames',
+    endpoint: '/files/' + encodeURIComponent(filename) + '/convertVideoToFrames',
     params: {
       file_type: 'jpg'
     },
@@ -374,11 +374,11 @@ document.getElementById('selectConversionVideoButton').addEventListener('click',
       if (result != null && result.length > 0) {
         event.target.setAttribute('data-filename', result[0])
         event.target.textContent = result[0]
-        document.getElementById('fileConversionVideoPreview').src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + result[0] + '/thumbnail'
+        document.getElementById('fileConversionVideoPreview').src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(result[0]) + '/thumbnail'
 
         exCommon.makeHelperRequest({
           method: 'GET',
-          endpoint: '/files/' + result[0] + '/videoDetails'
+          endpoint: '/files/' + encodeURIComponent(result[0]) + '/videoDetails'
         })
           .then((response) => {
             if (response?.success) {

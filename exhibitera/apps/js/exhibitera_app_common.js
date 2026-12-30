@@ -1,6 +1,7 @@
 /* global platform, html2canvas */
 
 import exConfig from '../../common/config.js'
+import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 
 export const config = {
@@ -785,7 +786,7 @@ export function createLanguageSwitcher (def, localize) {
     const flag = document.createElement('img')
     const customImg = def.languages[code].custom_flag
     if (customImg != null) {
-      flag.src = '../content/' + customImg
+      flag.src = exFiles.contentURL(customImg)
     } else {
       flag.src = '../_static/flags/' + code + '.svg'
     }
@@ -897,7 +898,7 @@ export function setBackground (details, root, defaultColor = '#22222E', setStatu
     root.style.setProperty('--background-color', grad)
   } else if (details.mode === 'image') {
     // Image
-    root.style.setProperty('--background-color', `url(../content/${details.image})`)
+    root.style.setProperty('--background-color', `url("${exFiles.contentURL(details.image)}")`)
   }
 }
 
@@ -921,7 +922,7 @@ export function setELementBackground (details, el, defaultColor = '#22222E') {
     el.style.background = grad
   } else if (details.mode === 'image') {
     // Image
-    el.style.background = `url(../content/${details.image})`
+    el.style.background = `url("${exFiles.contentURL(details.image)}")`
     el.style.backgroundPosition = 'center center'
     el.style.backgroundRepeat = 'no-repeat'
     el.style.backgroundSize = 'cover'
@@ -986,7 +987,7 @@ export function createFont (name, fontPath) {
   const safeName = name.replaceAll(' ', '').replaceAll('.', '').replaceAll('/', '').replaceAll('\\', '')
 
   if ((safeName in config.fontCache) === false) {
-    const fontDef = new FontFace(safeName, 'url(' + encodeURI(fontPath) + ')')
+    const fontDef = new FontFace(safeName, `url("${exFiles.encodePath(fontPath)}")`)
     document.fonts.add(fontDef)
     config.fontCache[safeName] = true
   }

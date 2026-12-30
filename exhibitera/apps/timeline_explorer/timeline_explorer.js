@@ -221,7 +221,7 @@ function createTimelineEntry (itemUUID, langCode) {
       } else {
         thumbRes = Math.round(width * 0.5)
       }
-      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.filename + '/thumbnail/' + String(thumbRes)
+      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(item.filename) + '/thumbnail/' + String(thumbRes)
       mediaCol.appendChild(image)
     } else if (mimetype === 'video') {
       const video = document.createElement('video')
@@ -232,7 +232,7 @@ function createTimelineEntry (itemUUID, langCode) {
       if ((item?.fill_mode ?? 'cover') === 'contain') {
         video.classList.add('media-contain')
       }
-      video.src = '/content/' + item.filename
+      video.src = exFiles.contentURL(item.filename)
 
       video.muted = true
       video.loop = true
@@ -281,11 +281,11 @@ function configureVisibleElements () {
 function setAttractor (filename, fileType) {
   attractorAvailable = true
   if (fileType === 'video') {
-    document.getElementById('attractorVideo').src = '/content/' + filename
+    document.getElementById('attractorVideo').src = exFiles.contentURL(filename)
     document.getElementById('attractorImage').style.display = 'none'
     document.getElementById('attractorVideo').style.display = 'block'
   } else if (fileType === 'image') {
-    document.getElementById('attractorImage').src = '/content/' + filename
+    document.getElementById('attractorImage').src = exFiles.contentURL(filename)
     document.getElementById('attractorImage').style.display = 'block'
     document.getElementById('attractorVideo').style.display = 'none'
   } else {

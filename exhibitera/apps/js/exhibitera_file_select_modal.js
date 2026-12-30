@@ -14,11 +14,11 @@ function withVersion (url, file) {
 }
 
 function thumbnailURL (file) {
-  return withVersion(exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail/240', file)
+  return withVersion(exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail/240', file)
 }
 
 function contentURL (file) {
-  return withVersion(exCommon.config.helperAddress + '/content/' + file, file)
+  return withVersion(exCommon.config.helperAddress + exFiles.contentURL(file), file)
 }
 
 // Whether to show thumbnails is remembered in this browser. If the browser blocks storage, they're shown.
@@ -779,7 +779,7 @@ function _populateThumbnail (file, thumbContainer) {
 
     const clearFontName = file.replaceAll('.', '').replaceAll(' ', '') + 'Preview'
     loadWhenShown(thumbContainer, () => {
-      const fontDef = new FontFace(clearFontName, 'url(' + encodeURI(contentURL(file)) + ')')
+      const fontDef = new FontFace(clearFontName, `url("${contentURL(file)}")`)
       document.fonts.add(fontDef)
     })
     thumbInner.style.setProperty('Font-Family', clearFontName)
@@ -879,7 +879,7 @@ function previewFile (fileDetails) {
     aud.style.display = 'none'
     font.style.display = 'block'
 
-    const fontDef = new FontFace('fontPreview', 'url(' + encodeURI(contentURL(file)) + ')')
+    const fontDef = new FontFace('fontPreview', `url("${contentURL(file)}")`)
     document.fonts.add(fontDef)
     font.style.setProperty('Font-Family', 'fontPreview')
   } else if (mimetype === 'spreadsheet') {
@@ -1416,7 +1416,7 @@ function sendRename (originalName, newName) {
   document.getElementById('exFileSelectModalFilePreviewEditFileExistsWarning').style.display = 'none'
   exCommon.makeHelperRequest({
     method: 'POST',
-    endpoint: '/files/' + originalName + '/rename',
+    endpoint: '/files/' + encodeURIComponent(originalName) + '/rename',
     params: {
       current_name: originalName,
       new_name: newName

@@ -242,12 +242,12 @@ function onWizardMediaImport (files) {
 
     if (mimetype === 'image' || mimetype === 'audio') {
       preview = document.createElement('img')
-      preview.src = exCommon.config.api + '/files/' + file + '/thumbnail'
+      preview.src = exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
       preview.className = 'card-img-top'
       preview.alt = file
     } else if (mimetype === 'video') {
       preview = document.createElement('video')
-      preview.src = exCommon.config.api + '/files/' + file + '/thumbnail'
+      preview.src = exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
       preview.className = 'card-img-top'
       preview.muted = true
       preview.loop = true
@@ -675,14 +675,14 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = exCommon.config.api + '/files/' + itemDef.filename + '/thumbnail'
+    preview.src = exCommon.config.api + '/files/' + encodeURIComponent(itemDef.filename) + '/thumbnail'
   }
 
   // Optional thumbnail
   if (itemDef.custom_thumbnail && itemDef.custom_thumbnail !== '') {
     // Show preview
     thumbImageTPreview.style.display = 'block'
-    thumbImageTPreview.src = exCommon.config.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
+    thumbImageTPreview.src = exCommon.config.api + '/files/' + encodeURIComponent(itemDef.custom_thumbnail) + '/thumbnail'
   }
 
   // Build nav to edit title, caption, credit in each language
@@ -1132,7 +1132,7 @@ async function checkBulkImportContent (spreadsheetFile, keys) {
 
   const rawText = await exCommon.makeHelperRequest({
     method: 'GET',
-    endpoint: '/content/' + spreadsheetFile,
+    endpoint: exFiles.contentURL(spreadsheetFile),
     api: '',
     rawResponse: true,
     noCache: true
@@ -1188,7 +1188,7 @@ async function bulkImportFiles (spreadsheetFile) {
 
   const rawText = await exCommon.makeHelperRequest({
     method: 'GET',
-    endpoint: '/content/' + spreadsheetFile,
+    endpoint: exFiles.contentURL(spreadsheetFile),
     api: '',
     rawResponse: true,
     noCache: true
@@ -1412,7 +1412,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
+        preview.src = exCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
 
         // Only videos can have subtitles
         if (mimetype !== 'video') exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})
@@ -1438,7 +1438,7 @@ for (const id of ['editItemThumbnailSelect', 'editItemThumbPreviewImage']) {
 
         const thumbImageTPreview = document.getElementById('editItemThumbPreviewImage')
         thumbImageTPreview.style.display = 'block'
-        thumbImageTPreview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
+        thumbImageTPreview.src = exCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
         exSetup.previewDefinition(true)
       })
   })

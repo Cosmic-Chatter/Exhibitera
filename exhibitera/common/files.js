@@ -27,6 +27,18 @@ export function guessMimetype (filename) {
   return ''
 }
 
+export function encodePath (path) {
+  // Encode the characters of a file's path that have a meaning in an address, such as # and %
+
+  return encodeURI(path.replaceAll('\\', '/')).replaceAll('#', '%23').replaceAll('?', '%3F')
+}
+
+export function contentURL (filename) {
+  // Return the address of a file in the content folder
+
+  return '/content/' + encodePath(String(filename))
+}
+
 export function csvToJSON (csv) {
   // From https://stackoverflow.com/questions/59016562/parse-csv-records-in-to-an-array-of-objects-in-javascript
 

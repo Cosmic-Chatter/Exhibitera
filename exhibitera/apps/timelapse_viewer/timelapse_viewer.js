@@ -1,3 +1,4 @@
+import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -254,7 +255,7 @@ function displayImage (file) {
   const nextIndex = activeViewerIndex === 0 ? 1 : 0
   activeViewerIndex = nextIndex
 
-  loadImage('/content/' + file).then(newImage => {
+  loadImage(exFiles.contentURL(file)).then(newImage => {
     viewerList[nextIndex].src = newImage.src
     viewerList[nextIndex].style.display = 'block'
     viewerList[1 - nextIndex].style.display = 'none'

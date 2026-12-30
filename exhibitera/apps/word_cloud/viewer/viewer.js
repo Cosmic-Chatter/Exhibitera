@@ -1,5 +1,6 @@
 /* global profanityCleaner, pluralize, swearList, WordCloud */
 
+import * as exFiles from '../../../common/files.js'
 import * as exCommon from '../../js/exhibitera_app_common.js'
 import * as exMarkdown from '../../js/exhibitera_app_markdown.js'
 
@@ -198,7 +199,7 @@ function loadDefinition (definition) {
     ? { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
     : exCommon.normalizeFontDefinition(definition.style.font.words)
 
-  const font = new FontFace('words', 'url(' + encodeURI(wordsFont.path) + ')')
+  const font = new FontFace('words', `url("${exFiles.encodePath(wordsFont.path)}")`)
   document.fonts.add(font)
   // The cloud is drawn on a canvas, which can't read CSS variables, so name the fallback font
   WordCloudOptions.fontFamily = "words, 'Noto Sans', sans-serif"

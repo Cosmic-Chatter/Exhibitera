@@ -256,7 +256,7 @@ function getIcon (name) {
     // Get a thumbnail for performance reasons. Assume the icon will never be
     // more than half the width of the display.
     const width = Math.round(window.innerWidth * window.devicePixelRatio / 2)
-    return exCommon.config.api + '/files/' + name + '/thumbnail/' + String(width)
+    return exCommon.config.api + '/files/' + encodeURIComponent(name) + '/thumbnail/' + String(width)
   }
 }
 

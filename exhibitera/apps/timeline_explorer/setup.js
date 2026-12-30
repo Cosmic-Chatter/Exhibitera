@@ -522,14 +522,14 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = exCommon.config.api + '/files/' + itemDef.filename + '/thumbnail'
+    preview.src = exCommon.config.api + '/files/' + encodeURIComponent(itemDef.filename) + '/thumbnail'
   }
 
   // Optional thumbnail
   // if (itemDef.custom_thumbnail && itemDef.custom_thumbnail !== '') {
   //   // Show preview
   //   thumbImageTPreview.style.display = 'block'
-  //   thumbImageTPreview.src = exCommon.config.api + '/files/' + itemDef.custom_thumbnail + '/thumbnail'
+  //   thumbImageTPreview.src = exCommon.config.api + '/files/' + encodeURIComponent(itemDef.custom_thumbnail) + '/thumbnail'
   // }
 
   // Build nav to edit title, time, level, description in each language
@@ -819,7 +819,7 @@ async function checkBulkImportContent (spreadsheetFile, keys) {
 
   const rawText = await exCommon.makeHelperRequest({
     method: 'GET',
-    endpoint: '/content/' + spreadsheetFile,
+    endpoint: exFiles.contentURL(spreadsheetFile),
     api: '',
     rawResponse: true,
     noCache: true
@@ -875,7 +875,7 @@ async function bulkImportFiles (spreadsheetFile) {
 
   const rawText = await exCommon.makeHelperRequest({
     method: 'GET',
-    endpoint: '/content/' + spreadsheetFile,
+    endpoint: exFiles.contentURL(spreadsheetFile),
     api: '',
     rawResponse: true,
     noCache: true
@@ -1050,7 +1050,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
+        preview.src = exCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
 
         exSetup.previewDefinition(true)
       })

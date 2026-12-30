@@ -596,7 +596,7 @@ def test_thumbnails_load_as_they_scroll_into_view():
     assert result["atFirst"] == []
     assert sorted(result["loaded"]) == ["Lobby.ttf", "intro.mp4", "photo00.jpg", "photo01.jpg"]
     assert result["video"].endswith("/files/intro.mp4/thumbnail/240")
-    assert result["font"] == "url(http://apps.test/content/Lobby.ttf)"
+    assert result["font"] == 'url("http://apps.test/content/Lobby.ttf")'
     # Thumbnails a little below the list load before they're reached
     assert result["margin"] == "300px"
 

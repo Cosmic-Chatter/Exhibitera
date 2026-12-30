@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from typing import Any
+import urllib.parse
 
 # Non-standard modules
 import requests
@@ -104,6 +105,8 @@ class _DefinitionReferences:
 
     def __init__(self, definition: dict[str, Any]):
         self.values = list(_text_values(definition))
+        # Markdown text has addresses, where characters such as spaces and # are encoded
+        self.texts = self.values + [urllib.parse.unquote(value) for value in self.values if '%' in value]
         pattern = definition.get("files") if definition.get("app") == "timelapse_viewer" else None
         self.pattern = None
         if isinstance(pattern, str) and pattern != "":
@@ -112,7 +115,7 @@ class _DefinitionReferences:
     def uses(self, name: str, reference: re.Pattern) -> bool:
         if self.pattern is not None and self.pattern.fullmatch(name):
             return True
-        return any(value == name or reference.search(value) for value in self.values)
+        return name in self.values or any(reference.search(text) for text in self.texts)
 
 
 def _content_names() -> list[str]:
@@ -390,7 +393,8 @@ def create_thumbnail(filename: str,
 
             # Finally, create the image thumbnail from the halfway point
             proc = subprocess.Popen([ffmpeg_path, "-y", '-ss', str(round(duration_sec / 2)), '-i', file_path,
-                                     '-vframes', '1', "-vf", f"scale={width}:-1", thumb_path_image],
+                                     '-vframes', '1', "-vf", f"scale={width}:-1", "-update", "1",
+                                     thumb_path_image],
                                     creationflags=apps_utilities.get_subprocess_flags())
             if block:
                 try:
@@ -412,7 +416,8 @@ def create_thumbnail(filename: str,
 def _create_image_thumbnail(image_path: str, thumb_path: str, width: int | str, block: bool) -> None:
     """Use FFmpeg to save a smaller version of an image."""
 
-    proc = subprocess.Popen([ffmpeg_path, "-y", "-i", image_path, "-vf", f"scale={width}:-1", thumb_path],
+    # Without -update, FFmpeg treats a % in the output name as the start of a frame number
+    proc = subprocess.Popen([ffmpeg_path, "-y", "-i", image_path, "-vf", f"scale={width}:-1", "-update", "1", thumb_path],
                             creationflags=apps_utilities.get_subprocess_flags())
     if block:
         try:
@@ -518,7 +523,9 @@ def convert_video_to_frames(filename: str, file_type: str = 'jpg'):
         raise ValueError('file_type must be one of "jpg", "png", "webp"')
     try:
         input_path = ex_files.get_path(['content', filename], user_file=True)
-        output_path = '.'.join(input_path.split('.')[0:-1]).replace(" ", "_") + '_%06d.' + file_type
+        folder, name = os.path.split(os.path.splitext(input_path)[0])
+        # FFmpeg replaces %06d with the frame number, and %% with %
+        output_path = os.path.join(folder, name.replace(" ", "_")).replace("%", "%%") + '_%06d.' + file_type
         if file_type == 'jpg':
             args = [ffmpeg_path, "-i", input_path, "-qscale:v", "4", output_path]
         elif file_type == 'png':

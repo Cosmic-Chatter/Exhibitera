@@ -74,7 +74,7 @@ function loadDefinition (def) {
   const watermarkEl = document.getElementById('watermark')
   if ((def?.watermark?.file ?? '') !== '') {
     watermarkEl.style.display = 'block'
-    watermarkEl.src = '../content/' + def.watermark.file
+    watermarkEl.src = exFiles.contentURL(def.watermark.file)
 
     watermarkEl.style.left = String(def?.watermark?.x_position ?? 80) + 'vw'
     watermarkEl.style.top = String(def?.watermark?.y_position ?? 80) + 'vh'
@@ -181,7 +181,7 @@ async function changeMedia (index) {
 
   let filename
   if (('type' in source) === false || source.type === 'file') {
-    filename = appsCommon.config.helperAddress + '/content/' + source.filename
+    filename = appsCommon.config.helperAddress + exFiles.contentURL(source.filename)
   } else if (source.type === 'url') {
     filename = source.filename
   }
@@ -218,7 +218,7 @@ async function changeMedia (index) {
     if (subtitleEl != null) subtitleEl.remove()
     if (source?.subtitles?.filename != null) {
       subtitleEl = document.createElement('track')
-      subtitleEl.src = appsCommon.config.helperAddress + '/content/' + source.subtitles.filename
+      subtitleEl.src = appsCommon.config.helperAddress + exFiles.contentURL(source.subtitles.filename)
       video.appendChild(subtitleEl)
       video.textTracks[0].mode = 'showing'
     }
@@ -298,7 +298,7 @@ async function changeMedia (index) {
     }
 
     let material = null
-    if (('material' in source) && (source.material !== '') && (source.material != null)) material = '/content/' + source.material
+    if (('material' in source) && (source.material !== '') && (source.material != null)) material = exFiles.contentURL(source.material)
 
     if (ext === 'obj') {
       Js3dModelViewer.loadObject(scene, filename, material, (mesh) => {
@@ -394,7 +394,7 @@ function fetchAnnotation (details) {
       appsCommon.makeHelperRequest({
         method: 'GET',
         api: '',
-        endpoint: '/content/' + details.file,
+        endpoint: exFiles.contentURL(details.file),
         noCache: true
       })
         .then((text) => {

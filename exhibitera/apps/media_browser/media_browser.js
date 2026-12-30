@@ -151,7 +151,7 @@ function getCardWidth () {
 }
 
 function getThumbnailURL (filename, width) {
-  return exCommon.config.helperAddress + exCommon.config.api + '/files/' + filename + '/thumbnail/' + String(width) + '?force_image=true'
+  return exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail/' + String(width) + '?force_image=true'
 }
 
 function hideMediaLightBox () {
@@ -402,7 +402,7 @@ function loadDefinition (def) {
     if (exFiles.guessMimetype(def.attractor) === 'video') {
       attractorType = 'video'
 
-      document.getElementById('attractorVideo').src = '/content/' + def.attractor
+      document.getElementById('attractorVideo').src = exFiles.contentURL(def.attractor)
       document.getElementById('attractorVideo').style.display = 'block'
       document.getElementById('attractorImage').style.display = 'none'
       document.getElementById('attractorVideo').play()
@@ -414,7 +414,7 @@ function loadDefinition (def) {
         // Ignore the error that arises if we're pausing a video that doesn't exist.
       }
 
-      document.getElementById('attractorImage').src = 'content/' + def.attractor
+      document.getElementById('attractorImage').src = exFiles.contentURL(def.attractor)
       document.getElementById('attractorImage').style.display = 'block'
       document.getElementById('attractorVideo').style.display = 'none'
     }
@@ -635,7 +635,7 @@ function showMediaInLightbox (media, details = {}) {
   const mimetype = exFiles.guessMimetype(media)
   if (mimetype === 'audio') {
     videoPlaying = true
-    audioEl.src = '/content/' + media
+    audioEl.src = exFiles.contentURL(media)
     audioEl.load()
     audioEl.play()
     document.querySelectorAll('.lightbox-text').forEach((el) => {
@@ -643,7 +643,7 @@ function showMediaInLightbox (media, details = {}) {
     })
     imageEl.style.display = 'block'
     if (details.thumbnail) {
-      imageEl.src = '/content/' + details.thumbnail
+      imageEl.src = exFiles.contentURL(details.thumbnail)
       imageEl.style.opacity = 1
     } else {
     // No image to show, so make invisible (but still active to claim space)
@@ -654,11 +654,11 @@ function showMediaInLightbox (media, details = {}) {
     showImage(media, details.useOriginal)
   } else if (mimetype === 'video') {
     videoPlaying = true
-    videoEl.src = '/content/' + media
+    videoEl.src = exFiles.contentURL(media)
     videoEl.load()
     if (details.subtitles) {
       const subtitleEl = document.createElement('track')
-      subtitleEl.src = '/content/' + details.subtitles
+      subtitleEl.src = exFiles.contentURL(details.subtitles)
       videoEl.appendChild(subtitleEl)
       subtitleEl.track.mode = 'showing'
     }
@@ -742,7 +742,7 @@ async function showImage (filename, useOriginal = false) {
   const imageEl = document.getElementById('mediaLightboxImage')
 
   if (useOriginal) {
-    setImage('/content/' + filename, request)
+    setImage(exFiles.contentURL(filename), request)
     return
   }
 
@@ -777,7 +777,7 @@ async function showImage (filename, useOriginal = false) {
       setImage(getThumbnailURL(filename, width), request)
       return
     }
-    setImage('/content/' + filename, request)
+    setImage(exFiles.contentURL(filename), request)
     return
   }
 }

@@ -137,8 +137,8 @@ function loadImages (item) {
   const overlayImg = document.getElementById('overlayImg')
   const baseImg = document.getElementById('baseImg')
 
-  overlayImg.src = exCommon.config.helperAddress + '/content/' + item.image2
-  baseImg.src = exCommon.config.helperAddress + '/content/' + item.image1
+  overlayImg.src = exCommon.config.helperAddress + exFiles.contentURL(item.image2)
+  baseImg.src = exCommon.config.helperAddress + exFiles.contentURL(item.image1)
 
   // Configure whether the images should be shown fullscreen
   if (item?.show_fullscreen === false) {
@@ -204,7 +204,7 @@ function loadDefinition (definition) {
     if (exFiles.guessMimetype(definition.attractor) === 'video') {
       attractorType = 'video'
 
-      document.getElementById('attractorVideo').src = '../content/' + definition.attractor
+      document.getElementById('attractorVideo').src = exFiles.contentURL(definition.attractor)
       document.getElementById('attractorVideo').style.display = 'block'
       document.getElementById('attractorImage').style.display = 'none'
       document.getElementById('attractorVideo').play()
@@ -216,7 +216,7 @@ function loadDefinition (definition) {
         // Ignore the error that arises if we're pausing a video that doesn't exist.
       }
 
-      document.getElementById('attractorImage').src = '../content/' + definition.attractor
+      document.getElementById('attractorImage').src = exFiles.contentURL(definition.attractor)
       document.getElementById('attractorImage').style.display = 'block'
       document.getElementById('attractorVideo').style.display = 'none'
     }
@@ -403,12 +403,12 @@ function populateItemList (def) {
 
     const img1 = document.createElement('img')
     img1.classList = 'w-100 icon-image icon-image-top'
-    img1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image1 + '/thumbnail/' + thumbWidth
+    img1.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(item.image1) + '/thumbnail/' + thumbWidth
     iconContainer.appendChild(img1)
 
     const img2 = document.createElement('img')
     img2.classList = 'w-100 icon-image icon-image-bottom'
-    img2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + item.image2 + '/thumbnail/' + thumbWidth
+    img2.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(item.image2) + '/thumbnail/' + thumbWidth
     img2.style.position = 'absolute'
     img2.style.top = 0
     img2.style.left = 0

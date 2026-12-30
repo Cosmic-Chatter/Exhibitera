@@ -6,6 +6,25 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Apps: file names with special characters
+_2026-12-29. Every app and setup page was tested in Microsoft Edge on a Mac. Not yet tried on Windows or on a real exhibit._
+
+**Fixed**
+- Files with `#` in their names didn't load in the apps, or with `%` followed by two hexadecimal digits. This affected images, videos, audio, subtitles, attractors, backgrounds, fonts, and watermarks.
+- Thumbnails couldn't be made for files with some uses of `%` in their names, and converting a video to frames failed for them.
+
+These also affected files with ordinary names:
+- Media Browser: an image chosen as the attractor didn't load.
+- Word Cloud Input and Viewer: an image chosen as the background didn't load.
+- All apps: an image background didn't load if its name had spaces or parentheses.
+- InfoStation and other Markdown text: videos had no poster image before they were played. If the name had a space, the video's size wasn't known until it loaded.
+- Files with spaces in their names that were added to text with the media button weren't recognized as being used. They were left out when copying the definition to another computer, and there was no warning before deleting them.
+
+**Technical**
+- `common/files.js` has two new functions. Use `contentURL(filename)` for the address of a content file, and `encodePath(path)` for other paths. For the `/files/` endpoints, use `encodeURIComponent(filename)`. A test fails if a script adds a file name to an address without them.
+- Definitions still store plain file names. Only Markdown text has encoded addresses, as it already did for spaces.
+- Tests: `apps/tests/unit/content_address_test.py`, `thumbnail_names_test.py`, and an addition to `definition_content_list_test.py`
+
 ### Hub: copying a definition to other computers
 _2026-12-29. Covered by automated tests only._
 

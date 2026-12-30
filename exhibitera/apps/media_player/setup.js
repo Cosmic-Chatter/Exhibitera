@@ -62,7 +62,7 @@ function wizardPopulateContent (files, clear = false) {
       thumb = document.createElement('img')
       thumb.classList = 'w-100 rounded'
     }
-    thumb.src = exCommon.config.api + '/files/' + filename + '/thumbnail'
+    thumb.src = exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail'
     thumbCol.appendChild(thumb)
 
     const titleCol = document.createElement('div')
@@ -884,7 +884,7 @@ function populateAnnotateFromJSONModal (file, type = 'file') {
     exCommon.makeHelperRequest({
       method: 'GET',
       api: '',
-      endpoint: '/content/' + file,
+      endpoint: exFiles.contentURL(file),
       noCache: true
     })
       .then((text) => {
@@ -1360,7 +1360,7 @@ function setItemContent (uuid, itemEl, file, type = 'file') {
     exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})
   } else if (mimetype === 'image') {
     if (type === 'file') {
-      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
+      image.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
     } else if (type === 'url') {
       image.src = file
     }
@@ -1395,7 +1395,7 @@ function setItemContent (uuid, itemEl, file, type = 'file') {
     } else itemEl.querySelector('.material-col').style.display = 'none'
   } else if (mimetype === 'video') {
     if (type === 'file') {
-      video.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + file + '/thumbnail'
+      video.src = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
     } else if (type === 'url') {
       video.src = file
     }

@@ -230,13 +230,13 @@ export class ExhibiteraMarkdownEditor {
             exMarkdownSelectVideo.style.display = 'none'
             exMarkdownSelectLoop.style.display = 'none'
 
-            exMarkdownSelectImage.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + files[0] + '/thumbnail'
+            exMarkdownSelectImage.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
           } else {
             exMarkdownSelectImage.style.display = 'none'
             exMarkdownSelectVideo.style.display = 'block'
             exMarkdownSelectLoop.style.display = 'block'
 
-            exMarkdownSelectVideo.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + files[0] + '/thumbnail'
+            exMarkdownSelectVideo.src = appsCommon.config.helperAddress + appsCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
           }
         })
     })
@@ -254,7 +254,7 @@ export class ExhibiteraMarkdownEditor {
 
     document.getElementById('exMarkdownInsertMediaFromModalButton').addEventListener('click', () => {
       // Collect the details and format the Markdown image string
-      const filename = document.getElementById('insertMediaModal').dataset.filename.replaceAll(' ', '%20')
+      const filename = document.getElementById('insertMediaModal').dataset.filename
 
       if ((filename == null) || filename === '') {
         document.getElementById('exMarkdownSelectImageNoImageWarning').style.display = 'block'
@@ -268,12 +268,12 @@ export class ExhibiteraMarkdownEditor {
 
       let mediaString
       if (exFiles.guessMimetype(filename) === 'image') {
-        mediaString = `![${alignment} ${size}](/content/${filename}`
+        mediaString = `![${alignment} ${size}](${exFiles.contentURL(filename)}`
       } else {
         if (loop) {
-          mediaString = `![${alignment} ${size} loop](/content/${filename}`
+          mediaString = `![${alignment} ${size} loop](${exFiles.contentURL(filename)}`
         } else {
-          mediaString = `![${alignment} ${size}](/content/${filename}`
+          mediaString = `![${alignment} ${size}](${exFiles.contentURL(filename)}`
         }
       }
       if (caption !== '') {

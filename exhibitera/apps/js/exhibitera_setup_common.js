@@ -1395,7 +1395,7 @@ async function getVariableFontAxes (fontPath) {
   }
 
   try {
-    const font = await opentype.load(fontPath)
+    const font = await opentype.load(exFiles.encodePath(fontPath))
 
     // Check if the uploaded file contains the font variations (fvar) table
     if (font.tables && font.tables.fvar && font.tables.fvar.axes) {
@@ -1461,7 +1461,7 @@ async function getFontHumanName (fontPath) {
   try {
     const otInstance = opentype.load ? opentype : opentype.default
     if (otInstance && typeof otInstance.load === 'function') {
-      const font = await otInstance.load(fontPath)
+      const font = await otInstance.load(exFiles.encodePath(fontPath))
 
       if (font.names) {
         // Try to fetch full font name or family name in English
@@ -1585,7 +1585,7 @@ async function populateAdvancedFontPicker (parentDiv, userFonts = null) {
     // Populate the nested menu
     const submenuMenu = submenuLi.querySelector('.user-font-menu')
     userFonts.forEach((font) => {
-      _createAdvancedFontOption(submenuMenu, font, '/content/' + font, inputEl)
+      _createAdvancedFontOption(submenuMenu, font, `/content/${font}`, inputEl) // A path, not an address
     })
   }
 
@@ -1605,7 +1605,7 @@ function _createAdvancedFontOption (menu, name, path, inputEl) {
 
   // Check if font already exists
   if (!(safeName in config.fontCache)) {
-    const fontDef = new FontFace(safeName, 'url(' + encodeURI(path) + ')')
+    const fontDef = new FontFace(safeName, `url("${exFiles.encodePath(path)}")`)
     document.fonts.add(fontDef)
     config.fontCache[safeName] = true
   }

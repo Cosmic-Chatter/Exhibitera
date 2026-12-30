@@ -1,3 +1,4 @@
+import * as exFiles from '../../common/files.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
 
@@ -92,7 +93,7 @@ function getIcon (name) {
   } else if (['thumbs-down_black', 'thumbs-down_red', 'thumbs-down_white', 'thumbs-up_black', 'thumbs-up_green', 'thumbs-up_white'].includes(name)) {
     return '/_static/icons/' + name + '.svg'
   } else {
-    return '/content/' + name
+    return exFiles.contentURL(name)
   }
 }
 

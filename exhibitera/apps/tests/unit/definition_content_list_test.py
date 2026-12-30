@@ -97,6 +97,16 @@ def test_markdown_media_with_spaces_in_its_name(user_files):
         "success": True, "files": ["Ammonite shell.jpg", "spiral.png"]}
 
 
+@pytest.mark.parametrize("name, address", [("Ammonite shell.jpg", "Ammonite%20shell.jpg"),
+                                           ("Exhibit #3.jpg", "Exhibit%20%233.jpg"), ("100%25.jpg", "100%2525.jpg")])
+def test_encoded_names_in_markdown(user_files, name, address):
+    # The editor saves addresses like these. Names with spaces were missed, so the files weren't copied with the
+    # definition, and there was no warning before deleting them.
+    definition = {"app": "infostation", "text": f'![left 50%](/content/{address} "100% real")'}
+
+    assert files_listed(user_files, definition, [name, "other.jpg"]) == {"success": True, "files": [name]}
+
+
 def test_fonts_from_the_content_folder_are_listed(user_files):
     definition = {"app": "infostation", "style": {"font": {"header": "/content/Lobby.ttf",
                                                           "body": "/_fonts/Noto/NotoSans-Regular.ttf"}}}

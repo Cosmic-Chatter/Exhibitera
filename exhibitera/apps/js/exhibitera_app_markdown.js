@@ -1,7 +1,6 @@
 /* global showdown */
 
 import * as exFiles from '../../common/files.js'
-import exCOnfig from '../../common/config.js'
 import * as appsCommon from './exhibitera_app_common.js'
 
 const markdownConverter = new showdown.Converter(
@@ -106,13 +105,13 @@ function formatMarkdownVideo (el, format) {
   newTag.disableRemotePlayback = true
   newTag.playsInline = true
   const pathParts = el.src.split('/')
-  const filename = pathParts[pathParts.length - 1]
+  const encodedName = pathParts[pathParts.length - 1] // The browser gives us an encoded address
 
   if (looping === false) {
     // Get the video size to hold space while the poster is rendered
     appsCommon.makeHelperRequest({
       method: 'GET',
-      endpoint: `/files/${encodeURIComponent(filename)}/videoDetails`
+      endpoint: `/files/${encodedName}/videoDetails`
     })
       .then((data) => {
         if (data.success && data.details.width && data.details.height) {
@@ -129,7 +128,7 @@ function formatMarkdownVideo (el, format) {
       .catch(err => console.warn('Video metadata fetch failed:', err))
 
     // Then load the poster, which may trigger a long process on the helper
-    newTag.poster = exCOnfig.api + `/files/${encodeURIComponent(filename)}/thumbnail/${String(window.innerWidth * window.devicePixelRatio)}?force_image=true`
+    newTag.poster = appsCommon.config.api + `/files/${encodedName}/thumbnail/${String(window.innerWidth * window.devicePixelRatio)}?force_image=true`
   }
   newTag.setAttribute('webkit-playsinline', '')
   newTag.classList.add('markdown-video')

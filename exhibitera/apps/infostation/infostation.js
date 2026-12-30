@@ -325,11 +325,11 @@ function setAttractor (filename, fileType) {
 
   attractorAvailable = true
   if (fileType === 'video') {
-    attractorVideo.src = '/content/' + filename
+    attractorVideo.src = exFiles.contentURL(filename)
     attractorImage.style.display = 'none'
     attractorVideo.style.display = 'block'
   } else if (fileType === 'image') {
-    attractorImage.src = '/content/' + filename
+    attractorImage.src = exFiles.contentURL(filename)
     attractorImage.style.display = 'block'
     attractorVideo.style.display = 'none'
   } else {
