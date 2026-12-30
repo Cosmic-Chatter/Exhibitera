@@ -9,6 +9,9 @@ was shown with the default font's sliders.
 # Standard modules
 import json
 
+# Third-party modules
+import pytest
+
 # Exhibitera modules
 from exhibitera.common.tests import page_scripts
 
@@ -132,3 +135,87 @@ def test_font_previews_use_the_fonts_themselves():
     """, browser="page")
 
     assert result == {"errors": [], "keywords": [], "distinct": True, "button": True}
+
+
+NOTO = "/_fonts/Noto/{}-VariableFont_wdth,wght.ttf"
+
+# Every setup page with font pickers
+SETUP_PAGES = sorted(str(page.relative_to(page_scripts.EXHIBITERA_DIR / "apps"))
+                     for page in (page_scripts.EXHIBITERA_DIR / "apps").glob("**/setup.html")
+                     if "advanced-font-picker" in page.read_text(encoding="utf-8"))
+
+
+def run_setup_page(page: str, script: str, definition: dict | None = None) -> dict:
+    """Open a setup page, with a definition if one is given, and run script. It can read the working definition from
+    `setup.config`, and use fontPicker(path) to find a font picker."""
+
+    return page_scripts.run(f"""
+        const {{ readFileSync }} = await import('node:fs')
+        const definition = {json.dumps(definition)}
+        globalThis.server = (method, url) => {{
+          const path = decodeURIComponent(new URL(url).pathname)
+          if (path === '/internal/system/configuration') return {{ body: {{ app: {{}}, system: {{ standalone: true }} }} }}
+          if (path === '/internal/files/availableContent') return {{ body: {{ success: true, content: [] }} }}
+          if (path.startsWith('/internal/definitions/app/') && definition != null) {{
+            return {{ body: {{ success: true, definitions: {{ [definition.uuid]: definition }} }} }}
+          }}
+          if (path.startsWith('/_fonts/')) {{
+            return {{ bytes: readFileSync({json.dumps(str(page_scripts.EXHIBITERA_DIR / "apps"))} + path) }}
+          }}
+          return {{ body: {{ version: {{}}, success: false }} }}
+        }}
+        console.log = () => {{}}
+        console.warn = () => {{}}
+        const search = definition == null ? '' : '?definition=' + definition.uuid
+        const window = await browser.openPage('apps', {json.dumps(page)}, {{ search }})
+        await browser.wait(2500)
+        const setup = await import({page_scripts.module_url("apps/js/exhibitera_setup_common.js")})
+        const fontPicker = (path) => window.document.querySelector(`.AFP-select[data-path="${{path}}"]`)
+          .closest('.advanced-font-picker')
+        const sliders = (picker) => Object.fromEntries([...picker.querySelectorAll('.font-axis-slider')]
+          .map((el) => [el.dataset.axis, parseFloat(el.getAttribute('value'))]))
+        const extra = {{}}
+        {script}
+        report({{ errors: browser.errors, ...extra }})
+    """, browser="page")
+
+
+@pytest.mark.parametrize("page", SETUP_PAGES)
+def test_new_definitions_save_the_default_font_axes(page):
+    # Resetting the pickers for a new definition used to clear every font's weight and width
+    result = run_setup_page(page, """
+        const read = (path) => path.split('>').reduce((value, key) => value?.[key], setup.config.workingDefinition)
+        extra.wrong = [...window.document.querySelectorAll('.AFP-select')].map((el) => {
+          const expected = JSON.parse(el.dataset.defaultAxes.replace(/([a-z]+)(?=\\s*:)/g, '"$1"'))
+          return { path: el.dataset.path, expected, saved: read(el.dataset.path)?.axes }
+        }).filter(({ expected, saved }) => expected.wght !== saved?.wght || expected.wdth !== saved?.wdth)
+        extra.pickers = window.document.querySelectorAll('.AFP-select').length > 0
+    """)
+
+    assert result == {"errors": [], "wrong": [], "pickers": True}
+
+
+def test_choosing_a_built_in_font_saves_the_axes_its_sliders_show():
+    result = run_setup_page("media_browser/setup.html", """
+        const picker = fontPicker('style>font>Title')
+        picker.querySelector('.dropdown-item[data-value*="NotoSerif-"]').click()
+        await browser.wait(500)
+        extra.saved = setup.config.workingDefinition.style.font.Title
+        extra.sliders = sliders(picker)
+    """)
+
+    axes = {"wght": 700, "wdth": 100}
+    assert result == {"errors": [], "saved": {"path": NOTO.format("NotoSerif"), "axes": axes}, "sliders": axes}
+
+
+def test_opening_a_definition_keeps_a_font_saved_without_axes():
+    # Adding the default axes would change how an existing exhibit looks
+    font = {"path": NOTO.format("NotoSans"), "axes": {}}
+    definition = {"uuid": "def-A", "name": "Fonts", "app": "media_browser", "language_order": [], "languages": {},
+                  "content": {}, "content_order": [], "style": {"color": {}, "font": {"Title": font}, "layout": {},
+                                                                "text_size": {}}}
+    result = run_setup_page("media_browser/setup.html", """
+        extra.saved = setup.config.workingDefinition.style.font
+    """, definition)
+
+    assert result == {"errors": [], "saved": {"Title": font}}

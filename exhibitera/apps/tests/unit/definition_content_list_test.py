@@ -81,6 +81,14 @@ def test_attractors_are_listed(user_files, definition):
     assert files_listed(user_files, definition, ["intro.mp4"]) == {"success": True, "files": ["intro.mp4"]}
 
 
+@pytest.mark.parametrize("app", ["media_browser", "media_player"])
+def test_subtitles_are_listed(user_files, app):
+    definition = {"app": app, "content": {"i1": {"filename": "dig.mp4", "subtitles": {"filename": "dig.vtt"}}}}
+
+    assert files_listed(user_files, definition, ["dig.mp4", "dig.vtt"]) == {
+        "success": True, "files": ["dig.mp4", "dig.vtt"]}
+
+
 def test_markdown_media_with_spaces_in_its_name(user_files):
     definition = {"app": "infostation", "languages": {"en": {"tabs": {"t1": {
         "text": '# Fossils\n![left 50](/content/Ammonite shell.jpg "An ammonite")\n![](/content/spiral.png)'}}}}}

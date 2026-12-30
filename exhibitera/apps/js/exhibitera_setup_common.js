@@ -1673,6 +1673,16 @@ function _createAdvancedFontOption (menu, name, path, inputEl) {
   })
 }
 
+function _getDefaultFontAxes (el) {
+  // Return the axes that the given advanced font picker uses for the built-in fonts, such as { wght: 700, wdth: 100 }
+
+  const axes = el.dataset.defaultAxes
+  if (!axes?.startsWith('{')) return {}
+
+  // Fix the bad JSON (no quotes around the keys) and then parse
+  return JSON.parse(axes.replace(/([a-zA-Z0-9_]+)(?=\s*:)/g, '"$1"'))
+}
+
 // The latest change to each font picker. Changes can overlap, such as when a picker is reset and then set to a
 // definition's font, and the font files are checked in the background, so an older change can finish last.
 const latestFontPickerChanges = new WeakMap()
@@ -1693,8 +1703,14 @@ async function _onAdvancedFontPickerChange (el, saveChange = true) {
   }
 
   // Guarantee an object with {path, axes}
-  const fontDef = exCommon.normalizeFontDefinition(fontData)
+  let fontDef = exCommon.normalizeFontDefinition(fontData)
   const path = el.getAttribute('data-path').split('>')
+
+  // Choosing a font or resetting the picker gives only the font's path. Built-in fonts then start with this picker's
+  // default axes, so that the definition matches the sliders. Fonts from a definition are kept as they are.
+  if (typeof fontData === 'string' && Object.keys(fontDef.axes).length === 0 && fontDef.path.includes('/Noto/')) {
+    fontDef = { path: fontDef.path, axes: _getDefaultFontAxes(el) }
+  }
 
   // Save changes to the definition and trigger a preview update
   if (saveChange) {
@@ -1768,12 +1784,7 @@ async function _onAdvancedFontPickerChange (el, saveChange = true) {
         currentValue = fontDef.axes[axis.tag]
       } else if (fontDef.path.includes('/Noto/')) {
         // Option 2
-        if (typeof el.dataset.defaultAxes === 'string' && el.dataset.defaultAxes.startsWith('{')) {
-          // Fix the bad JSON (no quotes around the keys) and then parse
-          const jsonString = el.dataset.defaultAxes.replace(/([a-zA-Z0-9_]+)(?=\s*:)/g, '"$1"')
-          const axes = JSON.parse(jsonString)
-          currentValue = axes?.[axis.tag] ?? axis.default
-        }
+        currentValue = _getDefaultFontAxes(el)[axis.tag] ?? axis.default
       } else {
         // Option 3
         currentValue = axis.default

@@ -797,16 +797,12 @@ function showConfigureSubtitlesModal (itemUUID) {
   // Prepare and show the modal for setting up video subtitles.
 
   const modal = document.getElementById('configureSubtitlesModal')
-  const selectButton = document.getElementById('configureSubtitlesModalSelectButton')
+  const filename = exSetup.config.workingDefinition?.content?.[itemUUID]?.subtitles?.filename ?? ''
 
-  modal.setAttribute('data-uuid', itemUUID)
-
-  // Add any existing subtitles
-  if (exSetup.config.workingDefinition?.content?.[itemUUID]?.subtitles?.filename) {
-    selectButton.textContent = exSetup.config.workingDefinition.content[itemUUID].subtitles.filename
-  } else {
-    selectButton.innerHTML = 'Select subtitles file'
-  }
+  // Replace anything left from the last item
+  modal.dataset.uuid = itemUUID
+  modal.dataset.filename = filename
+  document.getElementById('configureSubtitlesModalSelectButton').textContent = filename || 'Select subtitles file'
 
   exUtilities.showModal(modal)
 }
@@ -825,14 +821,14 @@ function selectSubtitlesFile () {
     })
 }
 
-function submitSubtitlesFromModal () {
-  // Gather subtitle information and update the definition.
+function setSubtitlesFromModal (filename) {
+  // Set the item's subtitles to the given file, or remove them if there isn't one, and close the modal.
 
   const modal = document.getElementById('configureSubtitlesModal')
   const itemUUID = modal.dataset.uuid
-  const filename = modal.dataset.filename
 
-  exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles', 'filename'], filename)
+  exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles'], filename ? { filename } : {})
+  document.getElementById('subttileButton_' + itemUUID).innerHTML = filename ? 'Configure subtitles' : 'Add subtitles'
   exSetup.previewDefinition(true)
   exUtilities.hideModal(modal)
 }
@@ -1512,14 +1508,11 @@ document.getElementById('chooseURLModalSubmitButton').addEventListener('click', 
 
 // Subtitles
 document.getElementById('configureSubtitlesModalSelectButton').addEventListener('click', selectSubtitlesFile)
-document.getElementById('configureSubtitlesModalSubmitButton').addEventListener('click', submitSubtitlesFromModal)
-document.getElementById('configureSubtitlesModalDeleteButton').addEventListener('click', (ev) => {
-  const modal = document.getElementById('configureSubtitlesModal')
-  const itemUUID = modal.getAttribute('data-uuid')
-  document.getElementById('subttileButton_' + itemUUID).innerHTML = 'Add subtitles'
-  exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles'], {})
-  exUtilities.hideModal(modal)
-  exSetup.previewDefinition(true)
+document.getElementById('configureSubtitlesModalSubmitButton').addEventListener('click', () => {
+  setSubtitlesFromModal(document.getElementById('configureSubtitlesModal').dataset.filename)
+})
+document.getElementById('configureSubtitlesModalDeleteButton').addEventListener('click', () => {
+  setSubtitlesFromModal('')
 })
 
 // Annotations

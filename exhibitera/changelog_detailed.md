@@ -6,6 +6,49 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Setup pages: font weight and width
+_2026-12-29. Covered by automated tests only. Affects the 10 apps with font options._
+
+**Fixed**
+- New definitions didn't save the default weight and width of their fonts, so text such as titles could show at normal weight while the setup page's slider showed bold. The same happened after choosing one of the built-in fonts, until a slider was moved.
+
+**Good to know**
+- Definitions that were already saved without a weight and width keep looking the way they do, and their sliders can still show a different value. To fix one, choose the font again on its setup page and save.
+
+**Technical**
+- The fix is in `_onAdvancedFontPickerChange` in `apps/js/exhibitera_setup_common.js`.
+- Tests: `apps/tests/unit/setup_fonts_test.py`
+
+### Media Player: subtitles window
+_2026-12-29. Covered by automated tests only._
+
+**Fixed**
+- Pressing Save in the subtitles window without choosing a file could give the video the subtitles that were last chosen for another video, or remove the ones it already had.
+- The button on the setup page still said "Add subtitles" after subtitles were added.
+
+**Technical**
+- Tests: `apps/tests/unit/media_player_setup_test.py`
+
+### Media Browser: subtitles for videos
+_2026-12-29. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not yet tried on a real iPad or an exhibit PC._
+
+**New**
+- Videos can have subtitles, which show in the lightbox. To add them, open the video's ⚙ menu on the setup page and choose "Add subtitles". Like in Media Player, the file must be in the VTT format.
+- The Appearance section has a color, font and text size for subtitles, like in Media Player.
+  - Safari (iPads) ignores the font's weight and width for subtitles.
+  - The light color scheme in the setup wizard keeps light subtitles, because their background is dark.
+- The "Check content" tool also looks for missing subtitle files.
+
+**Good to know**
+- Copying a definition to another computer includes its subtitle files.
+- Replacing a video with an image or audio file removes its subtitles.
+- Bulk import doesn't have a column for subtitles.
+
+**Technical**
+- New item property in definitions: `subtitles`, with a `filename`. This is the same as in Media Player.
+- New style properties: `subtitleColor` under `color`, and `subtitle` under `font` and `text_size`. These are also the same. Definitions without them use the defaults.
+- Tests: `apps/tests/unit/media_browser_setup_test.py` and an addition to `definition_content_list_test.py`
+
 ### Media Browser: very large images in the lightbox
 _2026-12-28. Tested with a 20,000 x 20,000 image in Microsoft Edge on a Mac and in Safari on a simulated iPad, and with another large image on a real iPad. Not yet tried on an exhibit PC._
 

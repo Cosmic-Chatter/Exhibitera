@@ -204,6 +204,7 @@ async function wizardCreateDefinition () {
       lightboxCaptionColor: '#1a2b3c',
       lightboxCreditColor: '#c3512f',
       lightboxTitleColor: '#0f1419',
+      subtitleColor: '#f5f5f0', // Subtitles have a dark background in both schemes
       titleColor: '#0f1419'
     })
     exSetup.updateWorkingDefinition(['style', 'background'], {
@@ -361,7 +362,7 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('imageShapeSelect').value = 'original'
 
   // Reset style options
-  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor']
+  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor']
   colorInputs.forEach((input) => {
     const el = document.getElementById('colorPicker_' + input)
     el.value = el.getAttribute('data-default')
@@ -383,6 +384,7 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('Lightbox_titleTextSizeSlider').value = 0
   document.getElementById('Lightbox_captionTextSizeSlider').value = 0
   document.getElementById('Lightbox_creditTextSizeSlider').value = 0
+  document.getElementById('subtitleTextSizeSlider').value = 0
 
   rebuildLanguageElements([]) // Must be at end
 }
@@ -546,6 +548,7 @@ function addItem (details = {}, after = '') {
     custom_thumbnail: details?.custom_thumbnail ?? '',
     filename: details?.filename ?? '',
     filter_data: {},
+    subtitles: details?.subtitles ?? {},
     use_original_image: details?.use_original_image ?? false,
     uuid
   }
@@ -660,6 +663,7 @@ function editItem (itemUUID) {
   fileSelect.innerText = itemDef?.filename || 'Select File' // Default for '' or null
   thumbSelect.innerText = itemDef?.custom_thumbnail || 'Select File' // Default for '' or null
   document.getElementById('editItemUseOriginalCheckbox').checked = itemDef?.use_original_image ?? false
+  updateSubtitlesButton(itemUUID)
 
   // Media file preview
   if (itemDef.filename && itemDef.filename !== '') {
@@ -1035,6 +1039,7 @@ async function checkContentExists () {
     const item = def.content[uuid]
     if (item.filename && item.filename !== '') media.add(item.filename)
     if (item.custom_thumbnail && item.custom_thumbnail !== '') media.add(item.custom_thumbnail)
+    if (item.subtitles?.filename) media.add(item.subtitles.filename)
   }
   const missingContent = await _checkContentExists(Array.from(media))
 
@@ -1053,6 +1058,54 @@ async function checkContentExists () {
       missingContentList.appendChild(li)
     }
   }
+}
+
+function updateSubtitlesButton (itemUUID) {
+  // Show the subtitles button if the item is a video, and label it based on whether it already has subtitles
+
+  const item = exSetup.config.workingDefinition.content[itemUUID]
+  const button = document.getElementById('editItemSubtitlesButton')
+
+  button.style.display = exFiles.guessMimetype(item?.filename ?? '') === 'video' ? 'block' : 'none'
+  button.innerText = item?.subtitles?.filename ? 'Configure subtitles' : 'Add subtitles'
+}
+
+function showConfigureSubtitlesModal (itemUUID) {
+  // Prepare and show the modal for setting up video subtitles.
+
+  const modal = document.getElementById('configureSubtitlesModal')
+  const filename = exSetup.config.workingDefinition.content[itemUUID]?.subtitles?.filename ?? ''
+
+  // Replace anything left from the last item
+  modal.dataset.uuid = itemUUID
+  modal.dataset.filename = filename
+  document.getElementById('configureSubtitlesModalSelectButton').innerText = filename || 'Select subtitles file'
+
+  exUtilities.showModal(modal)
+}
+
+function selectSubtitlesFile () {
+  // Prompt the user to select a file and configure the subtitle modal based on it.
+
+  exFileSelect.createFileSelectionModal({ multiple: false, filetypes: ['vtt'] })
+    .then((files) => {
+      if (files.length !== 1) return
+
+      document.getElementById('configureSubtitlesModalSelectButton').innerText = files[0]
+      document.getElementById('configureSubtitlesModal').dataset.filename = files[0]
+    })
+}
+
+function setSubtitlesFromModal (filename) {
+  // Set the item's subtitles to the given file, or remove them if there isn't one, and close the modal.
+
+  const modal = document.getElementById('configureSubtitlesModal')
+  const itemUUID = modal.dataset.uuid
+
+  exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles'], filename ? { filename } : {})
+  updateSubtitlesButton(itemUUID)
+  exUtilities.hideModal(modal)
+  exSetup.previewDefinition(true)
 }
 
 async function _checkContentExists (media) {
@@ -1361,6 +1414,10 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
         preview.style.display = 'block'
         preview.src = exCommon.config.api + '/files/' + files[0] + '/thumbnail'
 
+        // Only videos can have subtitles
+        if (mimetype !== 'video') exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})
+        updateSubtitlesButton(uuid)
+
         exSetup.previewDefinition(true)
       })
   })
@@ -1407,6 +1464,21 @@ document.getElementById('editItemUseOriginalCheckbox').addEventListener('change'
 
   exSetup.updateWorkingDefinition(['content', uuid, 'use_original_image'], event.target.checked)
   exSetup.previewDefinition(true)
+})
+
+// Subtitles
+document.getElementById('editItemSubtitlesButton').addEventListener('click', () => {
+  const uuid = document.getElementById('editPane').dataset.uuid
+  if (!uuid || uuid === '') return
+
+  showConfigureSubtitlesModal(uuid)
+})
+document.getElementById('configureSubtitlesModalSelectButton').addEventListener('click', selectSubtitlesFile)
+document.getElementById('configureSubtitlesModalSubmitButton').addEventListener('click', () => {
+  setSubtitlesFromModal(document.getElementById('configureSubtitlesModal').dataset.filename)
+})
+document.getElementById('configureSubtitlesModalDeleteButton').addEventListener('click', () => {
+  setSubtitlesFromModal('')
 })
 
 // Layout fields
@@ -1482,6 +1554,7 @@ exSetup.configure({
         lightboxCaptionColor: '#e6e6e2',
         lightboxCreditColor: '#6b7280',
         lightboxTitleColor: '#f5f5f0',
+        subtitleColor: '#f5f5f0',
         titleColor: '#f5f5f0'
       },
       font: {
@@ -1490,7 +1563,8 @@ exSetup.configure({
         Lightbox_title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
         Title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
         filter_label: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
-        filter_text: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } }
+        filter_text: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        subtitle: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 500, wdth: 100 } }
       },
       layout: {},
       text_size: {}

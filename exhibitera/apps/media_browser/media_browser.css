@@ -9,6 +9,7 @@
     --lightboxTitleColor: #f5f5f0;
     --lightboxCaptionColor: #e6e6e2;
     --lightboxCreditColor: #6b7280;
+    --subtitleColor: #f5f5f0;
 
     /* Font faces */
     --Title-font: var(--font-stack-sans);
@@ -17,6 +18,7 @@
     --Lightbox_credit-font: var(--font-stack-sans);
     --filter_label-font: var(--font-stack-sans);
     --filter_text-font: var(--font-stack-sans);
+    --subtitle-font: var(--font-stack-sans);
 
     /* Variable font axes */
     --Title-font-axes: "wght" 700;
@@ -25,6 +27,7 @@
     --Lightbox_credit-font-axes: "wght" 700;
     --filter_label-font-axes: "wght" 700;
     --filter_text-font-axes: "wght" 700;
+    --subtitle-font-axes: "wght" 500;
 
     /* Font modifiers */
     --fontModifier: '1.0';
@@ -34,6 +37,7 @@
     --Lightbox_credit-font-adjust: 0;
     --filter_label-font-adjust: 0;
     --filter_text-font-adjust: 0;
+    --subtitle-font-adjust: 0;
 }
 
 html {
@@ -198,6 +202,13 @@ body {
     transform-origin: center center;
     transition: none;
     max-width: 100%;
+}
+#mediaLightboxVideo::cue {
+    /* Using the width keeps it in proportion to the video on a vertical screen */
+    font-size: calc(min(4.5vh, 4vw) + var(--subtitle-font-adjust) * 1vmax);
+    font-family: var(--subtitle-font);
+    font-variation-settings: var(--subtitle-font-axes);
+    color: var(--subtitleColor);
 }
 #mediaLightboxTiles {
     position: absolute;

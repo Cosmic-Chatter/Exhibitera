@@ -368,6 +368,7 @@ function displayMedia (uuid) {
     title,
     caption,
     credit,
+    subtitles: obj?.subtitles?.filename,
     thumbnail: obj?.custom_thumbnail,
     useOriginal: obj?.use_original_image
   })
@@ -453,6 +454,7 @@ function loadDefinition (def) {
   root.style.setProperty('--lightboxTitleColor', '#f5f5f0')
   root.style.setProperty('--lightboxCaptionColor', '#e6e6e2')
   root.style.setProperty('--lightboxCreditColor', '#6b7280')
+  root.style.setProperty('--subtitleColor', '#f5f5f0')
 
   // Then, apply the definition settings
   for (let key of Object.keys(def.style.color)) {
@@ -491,6 +493,8 @@ function loadDefinition (def) {
   root.style.setProperty('--Lightbox_credit-font', 'var(--font-stack-sans)')
   root.style.setProperty('--filter_label-font', 'var(--font-stack-sans)')
   root.style.setProperty('--filter_text-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--subtitle-font', 'var(--font-stack-sans)')
+  root.style.setProperty('--subtitle-font-axes', '"wght" 500') // Definitions made before 6.2 don't set this
 
   exCommon.configureFonts(def?.style?.font)
 
@@ -504,6 +508,7 @@ function loadDefinition (def) {
   root.style.setProperty('--Lightbox_credit-font-adjust', 0)
   root.style.setProperty('--filter_label-font-adjust', 0)
   root.style.setProperty('--filter_text-font-adjust', 0)
+  root.style.setProperty('--subtitle-font-adjust', 0)
 
   // Then, apply the definition settings
   for (const key of Object.keys(def.style.text_size)) {
@@ -651,6 +656,12 @@ function showMediaInLightbox (media, details = {}) {
     videoPlaying = true
     videoEl.src = '/content/' + media
     videoEl.load()
+    if (details.subtitles) {
+      const subtitleEl = document.createElement('track')
+      subtitleEl.src = '/content/' + details.subtitles
+      videoEl.appendChild(subtitleEl)
+      subtitleEl.track.mode = 'showing'
+    }
     videoEl.play()
     document.querySelectorAll('.lightbox-text').forEach((el) => {
       el.style.opacity = 1
@@ -792,6 +803,7 @@ function clearLightbox () {
   imageTiles = null
   mbTiles.close()
   document.getElementById('mediaLightboxImage').removeAttribute('src')
+  document.getElementById('mediaLightboxVideo').replaceChildren() // Remove any subtitles
 }
 
 function fixLightboxTextSize (titleDiv, creditDiv) {
