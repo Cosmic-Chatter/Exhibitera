@@ -159,11 +159,9 @@ function hideMediaLightBox () {
 
   const video = document.getElementById('mediaLightboxVideo')
   video.pause()
-  videoPlaying = false
 
   const audio = document.getElementById('mediaLightboxAudio')
   audio.pause()
-  videoPlaying = false
 
   const mediaLightbox = document.getElementById('mediaLightbox')
   clearTimeout(fadeTimer)
@@ -551,36 +549,64 @@ function showAttractor () {
   // Make the attractor layer visible
 
   // Don't show the attractor if a video is playing
-  if (videoPlaying === true) {
+  if (isMediaPlaying()) {
     resetActivityTimer()
     return
   }
 
-  const attractorOverlay = document.getElementById('attractorOverlay')
-
   exCommon.endInteraction()
-  if (attractorAvailable) {
-    if (attractorType === 'video') {
-      document.getElementById('attractorVideo').play()
-        .then(() => {
-          attractorOverlay.style.display = 'flex'
-          setTimeout(() => { attractorOverlay.style.opacity = 1 }, 0)
-          hideMediaLightBox()
-          resetZoom()
-          clear()
-        })
-    } else {
-      attractorOverlay.style.display = 'flex'
-      setTimeout(() => { attractorOverlay.style.opacity = 1 }, 0)
-      hideMediaLightBox()
-      resetZoom()
-      clear()
-    }
+
+  // Get ready for the next visitor, even if the attractor turns out not to work
+  hideMediaLightBox()
+  resetZoom()
+  clear()
+
+  if (!attractorAvailable) return
+  if (attractorType === 'video') {
+    playAttractorVideo()
   } else {
-    hideMediaLightBox()
-    resetZoom()
-    clear()
+    fadeInAttractor()
   }
+}
+
+function isMediaPlaying () {
+  // Check if the video or audio in the lightbox has played since the last check (or since it was opened). One that is
+  // missing, damaged, or stuck doesn't count, so that it can't keep the lightbox open forever.
+
+  const media = ['mediaLightboxVideo', 'mediaLightboxAudio']
+    .map((id) => document.getElementById(id))
+    .find((el) => !el.paused && !el.ended)
+  if (!media) return false
+
+  const hasPlayed = media.currentTime !== lastMediaTime
+  lastMediaTime = media.currentTime
+  return hasPlayed
+}
+
+async function playAttractorVideo () {
+  // Show the attractor once its video is playing. If it can't play, the grid stays visible.
+
+  const video = document.getElementById('attractorVideo')
+  const timer = inactivityTimer
+  if (video.error) video.load() // Try again, since the problem may have been temporary
+
+  try {
+    await video.play()
+  } catch {
+    return
+  }
+
+  if (inactivityTimer === timer) {
+    fadeInAttractor()
+  } else {
+    video.pause() // The video took a while to start, and a visitor has arrived
+  }
+}
+
+function fadeInAttractor () {
+  const attractorOverlay = document.getElementById('attractorOverlay')
+  attractorOverlay.style.display = 'flex'
+  setTimeout(() => { attractorOverlay.style.opacity = 1 }, 0)
 }
 
 function hideAttractor () {
@@ -633,8 +659,8 @@ function showMediaInLightbox (media, details = {}) {
 
   // Load the media with a callback to fade it in when it is loaded
   const mimetype = exFiles.guessMimetype(media)
+  lastMediaTime = 0
   if (mimetype === 'audio') {
-    videoPlaying = true
     audioEl.src = exFiles.contentURL(media)
     audioEl.load()
     audioEl.play()
@@ -653,7 +679,6 @@ function showMediaInLightbox (media, details = {}) {
     imageEl.style.opacity = 1
     showImage(media, details.useOriginal)
   } else if (mimetype === 'video') {
-    videoPlaying = true
     videoEl.src = exFiles.contentURL(media)
     videoEl.load()
     if (details.subtitles) {
@@ -1138,7 +1163,7 @@ let inactivityTimer = null
 let inactivityTimeout = 30000
 let attractorAvailable = false
 let attractorType = 'image'
-let videoPlaying = false
+let lastMediaTime = 0 // How far the video or audio in the lightbox had played when it was last checked
 
 let zoomState = { scale: 1, x: 0, y: 0 }
 let zoomedWidth = 0 // The width of the media at a scale of 1 when zoomState was set
@@ -1176,11 +1201,13 @@ document.querySelectorAll('.hideLightboxTrigger').forEach((el) => {
 })
 document.getElementById('mediaLightboxVideo').addEventListener('ended', (event) => {
   resetActivityTimer()
-  videoPlaying = false
 })
 document.getElementById('mediaLightboxAudio').addEventListener('ended', (event) => {
   resetActivityTimer()
-  videoPlaying = false
+})
+document.getElementById('attractorVideo').addEventListener('error', () => {
+  // The video is missing or damaged, so don't leave an empty attractor covering the grid
+  document.getElementById('attractorOverlay').style.opacity = 0
 })
 document.getElementById('attractorOverlay').addEventListener('transitionend', (ev) => {
   if (parseInt(ev.target.style.opacity) === 0) {

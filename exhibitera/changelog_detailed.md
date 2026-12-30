@@ -6,6 +6,22 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: inactivity timeout when a video can't play
+_2026-12-29. Tested in Microsoft Edge on a Mac. Not yet tried on an iPad or on a real exhibit._
+
+**Fixed**
+- If a video or audio file in the lightbox was missing, damaged, or stopped loading, the inactivity timeout never closed it. The exhibit stayed on that item until someone touched it.
+- If the attractor video was missing or damaged, the inactivity timeout did nothing, so the last visitor's item stayed on the screen. The empty attractor also covered the grid when the app started.
+
+**Good to know**
+- Videos and audio that are playing still keep the lightbox open until they end.
+- If the attractor video can't play, the grid is shown instead. The app tries the video again after each visitor.
+
+**Technical**
+- `isMediaPlaying()` replaces the `videoPlaying` variable. It checks whether the media has progressed since the last timeout, so a file that gets stuck partway through closes within two timeouts.
+- `showAttractor()` now resets the app before it starts the attractor video, instead of after.
+- Tests: `apps/tests/unit/media_browser_inactivity_test.py`
+
 ### Apps: file names with special characters
 _2026-12-29. Every app and setup page was tested in Microsoft Edge on a Mac. Not yet tried on Windows or on a real exhibit._
 
