@@ -6,6 +6,19 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Hub: copying a definition to other computers
+_2026-12-29. Covered by automated tests only._
+
+**Fixed**
+- The copy window showed a file as copied when the other computer couldn't download it. The file now gets a ⚠️ and the computer gets an "Error" badge.
+- After a file failed, the window could say "Complete" while other files were still copying.
+- If there were any errors, the progress bar says "Finished with errors" in red, instead of "Complete" in green.
+- Files with `#` in their names couldn't be copied, or with `%` followed by two hexadecimal digits.
+- If a computer couldn't save the definition, the files kept their loading spinners. They now get a ⚠️.
+
+**Technical**
+- Tests: `hub/tests/unit/copy_definition_test.py`
+
 ### Setup pages: font weight and width
 _2026-12-29. Covered by automated tests only. Affects the 10 apps with font options._
 

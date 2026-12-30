@@ -269,6 +269,14 @@ function copyDefinitionModalCreateSourceHTML (filename, sizeText, isDefinition =
   return col
 }
 
+async function requestCopy (component, endpoint, params) {
+  // Ask the component to save something, and throw an error if it couldn't.
+
+  const response = await component.makeRequest({ method: 'POST', endpoint, params, timeout: 120000 })
+  // A file that couldn't be downloaded is reported in the body of a successful response
+  if (response?.success === false) throw new Error(response.reason ?? `${endpoint} failed`)
+}
+
 export async function copyDefinitionModalPerformCopy () {
   // Collect information from the modal and trigger the file copy to each destinaition.
 
@@ -283,7 +291,7 @@ export async function copyDefinitionModalPerformCopy () {
 
   progressContainer.style.display = 'flex'
   progressBar.style.width = '0%'
-  progressBar.classList.remove('bg-success')
+  progressBar.classList.remove('bg-success', 'bg-danger')
   progressBar.classList.add('progress-bar-animated')
 
   // Sources
@@ -340,10 +348,12 @@ export async function copyDefinitionModalPerformCopy () {
   // Tracker: filename -> count of successful transfers
   const fileProgress = {}
 
+  const getStatusIcon = (file) => modal.querySelector(`.file-status[data-filename="${CSS.escape(file.name)}"]`)
+
   // Set all files to a loading spinner initially
   filesToCopy.forEach(file => {
     fileProgress[file.name] = { success: 0, error: 0 }
-    const statusIcon = modal.querySelector(`.file-status[data-filename="${CSS.escape(file.name)}"]`)
+    const statusIcon = getStatusIcon(file)
     if (statusIcon) {
       statusIcon.innerHTML = '<span class="spinner-border spinner-border-sm text-primary" role="status"></span>'
     }
@@ -357,7 +367,7 @@ export async function copyDefinitionModalPerformCopy () {
 
     if (!destUrl) {
       updateProgress(bytesPerDest) // Move the progress bar anyway
-      return
+      return { success: false }
     }
 
     try {
@@ -367,12 +377,7 @@ export async function copyDefinitionModalPerformCopy () {
       const thisDef = structuredClone(definition)
       thisDef.uuid = exUtilities.uuid()
 
-      await destComp.makeRequest({
-        method: 'POST',
-        endpoint: '/definitions/write',
-        params: { definition: thisDef },
-        timeout: 120000
-      })
+      await requestCopy(destComp, '/definitions/write', { definition: thisDef })
       updateProgress(defSizeEstimate)
 
       // Copy the definition's own thumbnail under the copy's UUID. It only affects how the definition
@@ -380,14 +385,9 @@ export async function copyDefinitionModalPerformCopy () {
       if (thumbnail !== '') {
         const extension = thumbnail.includes('.') ? thumbnail.slice(thumbnail.lastIndexOf('.')) : ''
         try {
-          await destComp.makeRequest({
-            method: 'POST',
-            endpoint: '/files/retrieve',
-            params: {
-              file_url: `${sourceComponent.getHelperURL()}/thumbnails/definitions/${thumbnail}`,
-              path_list: ['thumbnails', 'definitions', thisDef.uuid + extension]
-            },
-            timeout: 120000
+          await requestCopy(destComp, '/files/retrieve', {
+            file_url: `${sourceComponent.getHelperURL()}/thumbnails/definitions/${thumbnail}`,
+            path_list: ['thumbnails', 'definitions', thisDef.uuid + extension]
           })
         } catch (err) {
           console.warn(`Could not copy the definition thumbnail to ${destComp.id}:`, err)
@@ -397,14 +397,9 @@ export async function copyDefinitionModalPerformCopy () {
       // Transfer Supporting Files concurrently
       const filePromises = filesToCopy.map(async (file) => {
         try {
-          await destComp.makeRequest({
-            method: 'POST',
-            endpoint: '/files/retrieve',
-            params: {
-              file_url: `${sourceComponent.getHelperURL()}/content/${file.name}`,
-              path_list: ['content', file.name]
-            },
-            timeout: 120000
+          await requestCopy(destComp, '/files/retrieve', {
+            file_url: `${sourceComponent.getHelperURL()}/content/${encodeURIComponent(file.name)}`,
+            path_list: ['content', file.name]
           })
           fileProgress[file.name].success++
         } catch (err) {
@@ -413,7 +408,7 @@ export async function copyDefinitionModalPerformCopy () {
         } finally {
           updateProgress(file.size)
           // Check if this file is finished across all components
-          const statusIcon = modal.querySelector(`.file-status[data-filename="${CSS.escape(file.name)}"]`)
+          const statusIcon = getStatusIcon(file)
           if (statusIcon) {
             const prog = fileProgress[file.name]
             if (prog.success + prog.error === totalDests) {
@@ -423,7 +418,9 @@ export async function copyDefinitionModalPerformCopy () {
         }
       })
 
-      await Promise.all(filePromises)
+      // Wait for every file, even if one fails
+      const failedFile = (await Promise.allSettled(filePromises)).find((result) => result.status === 'rejected')
+      if (failedFile) throw failedFile.reason
 
       // Success: Show badges for ALL instances of this component in the list
       relatedCheckboxes.forEach(cb => {
@@ -443,10 +440,18 @@ export async function copyDefinitionModalPerformCopy () {
     }
   })
 
-  await Promise.allSettled(transferPromises)
+  const results = await Promise.all(transferPromises)
+  const success = results.every((result) => result.success)
+
+  // Files that were never sent to one of the destinations are still waiting
+  for (const file of filesToCopy) {
+    const statusIcon = getStatusIcon(file)
+    if (statusIcon) statusIcon.textContent = fileProgress[file.name].success === totalDests ? '✅' : '⚠️'
+  }
 
   progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped')
-  progressBar.classList.add('bg-success')
-  progressBar.innerHTML = 'Complete'
+  progressBar.classList.add(success ? 'bg-success' : 'bg-danger')
+  progressBar.style.width = '100%'
+  progressBar.textContent = success ? 'Complete' : 'Finished with errors'
   submitButton.style.display = 'none'
 }

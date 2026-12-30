@@ -7,6 +7,7 @@ Media files' thumbnails aren't copied, since each computer makes them as needed.
 
 # Standard modules
 import json
+from urllib.parse import unquote, urlsplit
 
 # Third-party modules
 import pytest
@@ -30,15 +31,21 @@ def component(uuid: str, name: str, api_level: float = 6.1) -> dict:
 
 
 def copy_definition(thumbnail: str | None, thumbnail_reply: str = "{ body: { success: true } }",
-                    click_copy: bool = False, levels: tuple[float, float] = (6.1, 6.1)) -> dict:
+                    click_copy: bool = False, levels: tuple[float, float] = (6.1, 6.1),
+                    file_replies: dict[str, str] | None = None,
+                    write_reply: str = "{ body: { success: true } }") -> dict:
     """Copy the source's "lobby" definition to the destination and report what the destination was asked to do.
 
     Set click_copy to start the copy with the dialog's Copy button, as a user does. `levels` are the protocol
-    versions of the source and destination.
+    versions of the source and destination. `file_replies` has the definition's files and what the destination replies
+    when it's asked to download each one.
     """
 
+    if file_replies is None:
+        file_replies = {"fossil.jpg": "{ body: { success: true } }"}
+
     content_list = {"success": True, "total_size": "1 KB", "thumbnail": thumbnail,
-                    "content": [{"name": "fossil.jpg", "size": 1000, "size_text": "1 KB"}]}
+                    "content": [{"name": name, "size": 1000, "size_text": "1 KB"} for name in file_replies]}
     if thumbnail == "not reported":
         del content_list["thumbnail"]  # As from Apps before this change
     definition = {"uuid": "lobby", "name": "Lobby loop", "app": "media_player",
@@ -47,6 +54,7 @@ def copy_definition(thumbnail: str | None, thumbnail_reply: str = "{ body: { suc
                "exhibit_modified": False, "name": "Test gallery", "notifications": {}}
 
     return page_scripts.run(f"""
+        const fileReplies = {{ {", ".join(f"{json.dumps(name)}: {reply}" for name, reply in file_replies.items())} }}
         globalThis.server = (method, url, body) => {{
           const {{ host, pathname }} = new URL(url)
           if (host === 'source.test') {{
@@ -57,9 +65,10 @@ def copy_definition(thumbnail: str | None, thumbnail_reply: str = "{ body: { suc
             if (pathname.endsWith('/files/availableContent')) {{
               return {{ body: {{ content: [], content_details: [], static: [], static_details: [] }} }}
             }}
-            if (pathname.endsWith('/definitions/write')) return {{ body: {{ success: true, uuid: JSON.parse(body).definition.uuid }} }}
+            if (pathname.endsWith('/definitions/write')) return {write_reply}
             if (pathname.endsWith('/files/retrieve')) {{
-              return JSON.parse(body).path_list[0] === 'thumbnails' ? {thumbnail_reply} : {{ body: {{ success: true }} }}
+              const [folder, name] = JSON.parse(body).path_list
+              return folder === 'thumbnails' ? {thumbnail_reply} : fileReplies[name]
             }}
           }}
           if (pathname === '/internal/user/login') return {{ body: {{ success: true, user: {json.dumps(ADMIN)} }} }}
@@ -82,6 +91,9 @@ def copy_definition(thumbnail: str | None, thumbnail_reply: str = "{ body: { suc
         await copyModal.showCopyDefinitionModal('source', 'lobby', 'Lobby loop')
         await browser.wait(500)
         const destination = window.document.querySelector('input.copyDest[data-uuid="destination"]')
+        const badgeShown = (name) => destination.parentElement.querySelector(name).style.display === 'inline'
+        const fileStatus = () => Object.fromEntries([...window.document.querySelectorAll('.file-status')]
+          .map((el) => [el.dataset.filename, el.textContent]))
         destination.checked = true
         destination.dispatchEvent(new window.Event('change'))
         if ({'true' if click_copy else 'false'}) {{
@@ -89,14 +101,18 @@ def copy_definition(thumbnail: str | None, thumbnail_reply: str = "{ body: { suc
         }} else {{
           await copyModal.copyDefinitionModalPerformCopy()
         }}
+        const statusWhenDone = fileStatus()
         await browser.wait(500)
 
         const toDestination = browser.requests.filter((r) => new URL(r.url).host === 'destination.test')
         const written = toDestination.find((r) => r.url.endsWith('/definitions/write'))
         report({{
           errors: browser.errors,
-          copied: window.document.querySelector('input.copyDest[data-uuid="destination"]').parentElement
-            .querySelector('.copy-success').style.display === 'inline',
+          copied: badgeShown('.copy-success'),
+          failed: badgeShown('.copy-fail'),
+          files: fileStatus(),
+          statusWhenDone,
+          progress: window.document.getElementById('copyProgressBar').textContent,
           newUUID: written ? JSON.parse(written.body).definition.uuid : null,
           writtenTo: written ? new URL(written.url).pathname : null,
           retrieved: toDestination.filter((r) => r.url.endsWith('/files/retrieve')).map((r) => JSON.parse(r.body))
@@ -143,3 +159,44 @@ def test_the_copy_button_starts_the_copy(levels, prefix):
     assert result["errors"] == []
     assert result["copied"] is True
     assert result["writtenTo"] == prefix + "/definitions/write"
+
+
+def test_a_finished_copy_is_reported():
+    result = copy_definition(None)
+
+    assert result["errors"] == []
+    assert (result["copied"], result["failed"], result["progress"]) == (True, False, "Complete")
+    assert result["files"] == {"fossil.jpg": "✅"}
+
+
+@pytest.mark.parametrize("reply", [
+    "{ body: { success: false } }",  # The destination couldn't download it. This used to be shown as copied.
+    "'error'"])
+def test_a_file_that_cannot_be_copied_is_reported(reply):
+    # The slower file must still be waited for after the other one fails
+    result = copy_definition(None, file_replies={"missing.vtt": reply,
+                                                 "slow.mp4": "{ body: { success: true }, delay: 200 }"})
+
+    assert result["errors"] == []
+    assert (result["copied"], result["failed"], result["progress"]) == (False, True, "Finished with errors")
+    assert result["statusWhenDone"] == result["files"] == {"missing.vtt": "⚠️", "slow.mp4": "✅"}
+
+
+@pytest.mark.parametrize("reply", ["{ body: { success: false, reason: 'unsafe_filename' } }", "'error'"])
+def test_a_definition_that_cannot_be_copied_is_reported(reply):
+    result = copy_definition(None, write_reply=reply)
+
+    assert result["errors"] == []
+    assert (result["copied"], result["failed"], result["progress"]) == (False, True, "Finished with errors")
+    assert result["files"] == {"fossil.jpg": "⚠️"}
+    assert result["retrieved"] == []
+
+
+def test_file_names_are_encoded_in_the_download_address():
+    # Everything after a # was dropped from the address, so the file couldn't be found
+    names = ["100%25 iron.jpg", "Exhibit #3.jpg", "Müll & co.jpg"]
+    result = copy_definition(None, file_replies={name: "{ body: { success: true } }" for name in names})
+
+    assert result["errors"] == []
+    assert {unquote(urlsplit(file["file_url"]).path): file["path_list"] for file in result["retrieved"]} == \
+        {f"/content/{name}": ["content", name] for name in names}
