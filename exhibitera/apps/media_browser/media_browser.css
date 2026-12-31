@@ -114,9 +114,20 @@ body {
 .resultCard {
     height: 100%;
 }
+.cardCol {
+    height: var(--card-height);
+}
+.resultImgContainer {
+    container-type: size;
+}
 .resultImg {
+    /* As large as possible without being taller or wider than its container */
+    aspect-ratio: var(--thumbnail-shape);
+    width: min(100cqw, 100cqh * var(--thumbnail-shape));
+    /* Browsers that don't support cqw use only these. They don't enlarge small images. */
+    max-width: 100%;
+    max-height: 100%;
     object-fit: cover;
-    height: 100%;
 }
 #attractorImage {
     position: fixed;

@@ -10,30 +10,34 @@ import * as mbZoom from './zoom.js'
 function changePage (direction) {
   // Display a new page of results
 
-  const numItems = exCommon.config.definition.content_order.length
+  const lastPage = getLastPage(getMatchingItems())
+  const loop = exCommon.config.definition?.behavior?.loop_results ?? true
 
-  if (direction === 'forward') {
-    currentPage += 1
-    if (currentPage * cardsPerPage >= numItems) {
-      if ((exCommon.config.definition?.behavior?.loop_results ?? true) === false) {
-        currentPage -= 1
-      } else {
-        // If there are not more cards to show, go page to the first page.
-        currentPage = 0
-      }
-    }
-  } else {
-    currentPage -= 1
-    if (currentPage < 0) {
-      if ((exCommon.config.definition?.behavior?.loop_results ?? true) === false) {
-        currentPage = 0
-      } else {
-        // Loop back to last page
-        currentPage = Math.floor(((numItems - 1) / cardsPerPage))
-      }
-    }
+  currentPage += direction === 'forward' ? 1 : -1
+  if (currentPage > lastPage) {
+    currentPage = loop ? 0 : lastPage
+  } else if (currentPage < 0) {
+    currentPage = loop ? lastPage : 0
   }
   populateResultsRow()
+}
+
+function getLastPage (items) {
+  // Return the index of the last page needed to show the given items
+
+  return Math.max(Math.ceil(items.length / cardsPerPage) - 1, 0)
+}
+
+function getMatchingItems () {
+  // Return the items that have a file and match every filter that is set, in order
+
+  const { content, content_order: order } = exCommon.config.definition
+  const filters = Array.from(document.getElementsByClassName('filter-entry')).filter((el) => el.value)
+
+  return order
+    .map((uuid) => content[uuid])
+    .filter((item) => item.filename &&
+      filters.every((el) => item.filter_data?.[el.dataset.uuid]?.value === el.value))
 }
 
 function clear () {
@@ -71,7 +75,6 @@ function createCard (obj) {
 
   const col = document.createElement('div')
   col.classList = 'cardCol col align-items-center justify-content-center d-flex'
-  col.style.height = String(0.975 * window.innerHeight / numRows) + 'px'
 
   const card = document.createElement('div')
   card.classList = 'resultCard row w-100 d-flex align-content-center'
@@ -81,7 +84,7 @@ function createCard (obj) {
   col.appendChild(card)
 
   const imgCol = document.createElement('div')
-  imgCol.classList = 'col col-12 d-flex justify-content-center align-items-end'
+  imgCol.classList = 'resultImgContainer col col-12 d-flex justify-content-center align-items-end'
   imgCol.style.height = String(def?.style?.layout?.image_height ?? 70) + '%'
   card.appendChild(imgCol)
 
@@ -92,31 +95,14 @@ function createCard (obj) {
 
   img.style.borderRadius = String(def?.style?.layout?.corner_radius ?? 0) + '%'
 
-  const thumbShape = def.style.layout.thumbnail_shape
-  if (thumbShape) {
-    if (thumbShape === 'orignal') {
-      img.style.aspectRatio = ''
-    } else if (thumbShape === 'square') {
-      img.style.aspectRatio = 1
-    } else if (thumbShape === 'viewport') {
-      const height = window.innerHeight
-      const width = window.innerWidth
-      if (width >= height) {
-        img.style.aspectRatio = String(width / height)
-      } else {
-        img.style.aspectRatio = String(height / width)
-      }
-    } else if (thumbShape === 'anti-viewport') {
-      const height = window.innerHeight
-      const width = window.innerWidth
-      if (width >= height) {
-        img.style.aspectRatio = String(height / width)
-      } else {
-        img.style.aspectRatio = String(width / height)
-      }
-    }
-  } else {
-    img.style.aspectRatio = ''
+  if (getThumbnailShape() === null) {
+    // Use the shape of the image, which isn't known until it loads
+    img.style.visibility = 'hidden'
+    img.addEventListener('load', () => {
+      img.style.setProperty('--thumbnail-shape', img.naturalWidth / img.naturalHeight || 1)
+      img.style.visibility = ''
+    })
+    img.addEventListener('error', () => { img.style.visibility = '' })
   }
 
   imgCol.appendChild(img)
@@ -142,6 +128,38 @@ function createCard (obj) {
   }
 
   document.getElementById('resultsRow').appendChild(col)
+}
+
+function getThumbnailShape () {
+  // Return the width of every thumbnail divided by its height, or null if each one keeps the shape of its image
+
+  const display = window.innerWidth / window.innerHeight
+  const shapes = { square: 1, viewport: display, 'anti-viewport': 1 / display }
+  return shapes[exCommon.config.definition?.style?.layout?.thumbnail_shape] ?? null
+}
+
+function sizeGrid () {
+  // Fit the grid to the screen. The style sheet uses these to size the cards and thumbnails.
+
+  if (!numRows) return // There's no definition yet
+
+  const resultsRow = document.getElementById('resultsRow')
+  resultsRow.style.setProperty('--card-height', `${0.975 * window.innerHeight / numRows}px`)
+  resultsRow.style.setProperty('--thumbnail-shape', getThumbnailShape() ?? 1)
+}
+
+function fitCardTitles () {
+  // Shrink any card titles that don't fit. Don't allow text to get larger than what the user has set.
+
+  const titles = document.getElementsByClassName('cardTitle')
+  if (titles.length === 0) return
+
+  const fontSize = parseFloat(window.getComputedStyle(titles[0], null).getPropertyValue('font-size'))
+  try {
+    textFit(titles, { maxFontSize: fontSize })
+  } catch {
+    // Ignore a failed resize
+  }
 }
 
 function getCardWidth () {
@@ -268,44 +286,8 @@ function _populateResultsRow (currentKey) {
 
   document.getElementById('resultsRow').innerHTML = ''
 
-  // Filter on filter options
-  const filters = Array.from(document.getElementsByClassName('filter-entry'))
-  const filteredData = []
-  let selectedValue, filterMathces
-
-  // Iterate through the data and make sure it matches at least one filtered value.
-  for (const itemUUID of exCommon.config.definition.content_order) {
-    const item = exCommon.config.definition.content[itemUUID]
-
-    // Discard any entries that don't have a filename set
-    if (!item.filename || item.filename === '') continue
-
-    filterMathces = {}
-    for (const filter of filters) {
-      const filterUUID = filter.dataset.uuid
-      filterMathces[filterUUID] = 0 // This will be set to 1 if the filter matches
-
-      selectedValue = filter.value // Can only select one for now
-      if (selectedValue != null && selectedValue !== '') {
-        if (item?.filter_data?.[filterUUID]?.value === selectedValue) {
-          filterMathces[filterUUID] = 1
-        }
-      } else {
-        // If no values are selected for this filter, pass all matches through
-        filterMathces[filterUUID] = 1
-      }
-    }
-
-    // Iterate through the matches to make sure we've matched on every filter
-    let totalMathces = 0
-    for (const matchValue of Object.values(filterMathces)) {
-      if (matchValue === 1) totalMathces += 1
-    }
-    if (totalMathces === filters.length) filteredData.push(item)
-  }
-
-  // Sort by the number of matches, so better results rise to the top.
-  filteredData.sort((a, b) => b.matchCount - a.matchCount)
+  const filteredData = getMatchingItems()
+  currentPage = Math.min(currentPage, getLastPage(filteredData))
 
   // If there are fewer matches than the max allowed per page, hide the arrows.
   if (filteredData.length <= cardsPerPage) {
@@ -324,25 +306,9 @@ function _populateResultsRow (currentKey) {
     createCard(item)
   }
 
-  // Adjust card title font size to avoid overflows
-  // Don't allow text to get larger than wha the user has set.
-  const resultsRow = document.getElementById('resultsRow')
-  const titles = document.getElementsByClassName('cardTitle')
-  if (titles.length > 0) {
-    const fontSize = parseFloat(window.getComputedStyle(titles[0], null).getPropertyValue('font-size'))
-    resultsRow.style.opacity = 1
-    try {
-      textFit(titles, { maxFontSize: fontSize })
-      // Sometimes need to run twice on first load
-      setTimeout(() => {
-        textFit(titles, { maxFontSize: fontSize })
-      }, 10)
-    } catch {
-
-    }
-  } else {
-    resultsRow.style.opacity = 1
-  }
+  fitCardTitles()
+  setTimeout(fitCardTitles, 10) // Sometimes need to run twice on first load
+  document.getElementById('resultsRow').style.opacity = 1
 }
 
 function populateResultsRow (currentKey = '') {
@@ -428,6 +394,7 @@ function loadDefinition (def) {
 
   cardsPerPage = parseInt(def?.style?.layout?.items_per_page ?? 6)
   numRows = Math.ceil(cardsPerPage / numCols)
+  sizeGrid()
 
   document.getElementById('mediaLightboxTitle').style.height = String(def?.style?.layout?.lightbox_title_height ?? 9) + '%'
   document.getElementById('mediaLightboxCaption').style.height = String(def?.style?.layout?.lightbox_caption_height ?? 15) + '%'
@@ -1267,6 +1234,10 @@ for (const type of ['touchstart', 'touchend', 'touchcancel']) {
 zoomContainer.addEventListener('touchmove', moveFingers, { passive: false })
 
 new ResizeObserver(resizeZoom).observe(zoomContainer)
+window.addEventListener('resize', () => {
+  sizeGrid()
+  fitCardTitles()
+})
 
 zoomContainer.addEventListener('wheel', turnWheel, { passive: false })
 zoomContainer.addEventListener('mousedown', pressMouse)

@@ -1,0 +1,152 @@
+"""Test the pages and thumbnail shapes of Media Browser's grid.
+
+jsdom doesn't lay out pages, so these tests check the values that the style sheet uses, not the final sizes.
+"""
+
+# Standard modules
+import json
+
+# Third-party modules
+import pytest
+
+# Exhibitera modules
+from exhibitera.common.tests import page_scripts
+
+pytestmark = page_scripts.needs_jsdom
+
+
+def run(script: str, items: int = 6, matching: int = 0, without_file: int = 0, layout: dict = None,
+        loop: bool = True) -> dict:
+    """Open the app with the given number of items, six to a page, and run script.
+
+    The first items (as many as matching) have the filter value A and the rest have B. Items without a file are extra,
+    and come last.
+    """
+
+    uuids = [f"i{number}" for number in range(items + without_file)]
+    definition = {
+        "uuid": "test", "app": "media_browser", "language_order": ["en"],
+        "languages": {"en": {"code": "en", "display_name": "English",
+                             "content": {uuid: {"title": uuid} for uuid in uuids},
+                             "filter_order": ["f"], "filters": {"f": {"uuid": "f", "display_name": "Artist"}}}},
+        "content": {uuid: {"uuid": uuid, "filename": f"{uuid}.jpg" if number < items else "", "custom_thumbnail": "",
+                           "filter_data": {"f": {"uuid": "f", "value": "A" if number < matching else "B"}}}
+                    for number, uuid in enumerate(uuids)},
+        "content_order": uuids,
+        "style": {"background": {"mode": "color", "color": "#fff"}, "color": {}, "font": {}, "text_size": {},
+                  "layout": {"items_per_page": 6, "num_columns": 3} | (layout or {})},
+        "behavior": {"loop_results": loop}, "attractor": ""
+    }
+    configuration = {"app": {"definition": "test"}, "system": {"standalone": True, "remote_display": True}}
+    return page_scripts.run(f"""
+        globalThis.server = (method, url) => {{
+          const {{ pathname }} = new URL(url)
+          if (pathname === '/internal/system/configuration') return {{ body: {json.dumps(configuration)} }}
+          if (pathname.startsWith('/internal/definitions/')) {{
+            return {{ body: {{ success: true, definition: {json.dumps(definition)} }} }}
+          }}
+          return {{ body: {{ success: true }} }}
+        }}
+        console.log = () => {{}}
+        const window = await browser.openPage('apps', 'media_browser/index.html')
+        const all = (selector) => [...window.document.querySelectorAll(selector)]
+        for (let i = 0; i < 40 && all('.cardCol').length === 0; i++) await browser.wait(50)
+        const shown = () => all('.resultCard').length
+        const press = async (id, times) => {{
+          const pages = []
+          for (let i = 0; i < times; i++) {{
+            window.document.getElementById(id).click()
+            await browser.wait(350) // The grid fades out first
+            pages.push(shown())
+          }}
+          return pages
+        }}
+        const filter = async (value) => {{
+          const select = all('.filter-entry')[0]
+          select.value = value
+          select.dispatchEvent(new window.Event('change'))
+          await browser.wait(350)
+        }}
+        const resize = (width, height) => {{
+          window.innerWidth = width
+          window.innerHeight = height
+          window.dispatchEvent(new window.Event('resize'))
+        }}
+        const variable = (name, el = window.document.getElementById('resultsRow')) => {{
+          return parseFloat(el.style.getPropertyValue(name))
+        }}
+        {script}
+    """, browser="page")
+
+
+@pytest.mark.parametrize("loop, expected", [(True, [2, 6, 2]), (False, [2, 2, 2])])
+def test_only_pages_with_matching_items_are_shown(loop, expected):
+    result = run("""
+        await filter('A')
+        const first = shown()
+        const next = await press('nextPageButton', 3)
+        report({ errors: browser.errors, first, next })
+    """, items=20, matching=8, loop=loop)
+    assert result == {"errors": [], "first": 6, "next": expected}
+
+
+@pytest.mark.parametrize("loop, expected", [(True, [2, 6]), (False, [6, 6])])
+def test_going_back_from_the_first_page_never_shows_a_blank_page(loop, expected):
+    result = run("""
+        await filter('A')
+        report({ errors: browser.errors, previous: await press('previousPageButton', 2) })
+    """, items=20, matching=8, loop=loop)
+    assert result == {"errors": [], "previous": expected}
+
+
+def test_items_without_a_file_do_not_add_a_page():
+    result = run("report({ errors: browser.errors, next: await press('nextPageButton', 2) })", items=12, without_file=1)
+    assert result == {"errors": [], "next": [6, 6]}
+
+
+def test_every_page_is_shown_without_a_filter():
+    result = run("""
+        const next = await press('nextPageButton', 3)
+        await filter('A') // Fewer pages than the current one
+        const filtered = shown()
+        await filter('')
+        report({ errors: browser.errors, next, filtered, unfiltered: shown() })
+    """, items=20, matching=3)
+    assert result == {"errors": [], "next": [6, 6, 2], "filtered": 3, "unfiltered": 6}
+
+
+@pytest.mark.parametrize("shape, horizontal, vertical", [
+    ("square", 1, 1), ("viewport", 2, 0.5), ("anti-viewport", 0.5, 2)
+])
+def test_thumbnail_shapes_follow_the_display(shape, horizontal, vertical):
+    result = run("""
+        resize(2000, 1000)
+        const horizontal = variable('--thumbnail-shape')
+        resize(1000, 2000)
+        report({ errors: browser.errors, horizontal, vertical: variable('--thumbnail-shape') })
+    """, layout={"thumbnail_shape": shape})
+    assert result == {"errors": [], "horizontal": horizontal, "vertical": vertical}
+
+
+@pytest.mark.parametrize("layout", [{}, {"thumbnail_shape": "original"}])
+def test_original_thumbnails_keep_the_shape_of_their_image(layout):
+    result = run("""
+        const image = all('.resultImg')[0]
+        const before = image.style.visibility
+        Object.defineProperty(image, 'naturalWidth', { value: 300 })
+        Object.defineProperty(image, 'naturalHeight', { value: 100 })
+        image.dispatchEvent(new window.Event('load'))
+        report({ errors: browser.errors, before, after: image.style.visibility,
+                 shape: variable('--thumbnail-shape', image) })
+    """, layout=layout)
+    assert result == {"errors": [], "before": "hidden", "after": "", "shape": 3}
+
+
+def test_cards_fit_the_screen_after_it_turns():
+    result = run("""
+        resize(2000, 1000)
+        const horizontal = variable('--card-height')
+        resize(1000, 2000)
+        report({ errors: browser.errors, horizontal, vertical: variable('--card-height') })
+    """)
+    assert result == {"errors": [], "horizontal": 487.5, "vertical": 975}

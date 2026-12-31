@@ -6,6 +6,24 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: thumbnail grid
+_2026-12-30. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not yet tried on a real exhibit._
+
+**Fixed**
+- Thumbnails could overlap each other and cover the left arrow, most often on vertical screens. Now, each one is as large as possible while fitting both the height and width of its space.
+- The page arrows counted items that didn't match the filters or had no file, which led to blank pages.
+- When the screen was turned or resized, the grid kept its old size until the page changed.
+- On vertical screens, the _Match display_ and _Opposite display_ image shapes were swapped.
+
+**Good to know**
+- Thumbnails that overlapped before are now smaller. Using fewer columns makes them larger. Thumbnails that already fit haven't changed.
+- Definitions for vertical screens that use _Match display_ or _Opposite display_ will look different. To get the old shape back, choose the other option.
+
+**Technical**
+- `getMatchingItems()` returns the items to show, for both the grid and the arrows.
+- `sizeGrid()` sets the CSS variables `--card-height` and `--thumbnail-shape`, and runs again when the screen changes size. The style sheet uses them with container units (`cqw` and `cqh`). In browsers without those, such as Safari 15, small images aren't enlarged.
+- Tests: `apps/tests/unit/media_browser_grid_test.py`
+
 ### Media Browser: missing attractor
 _2026-12-29. Tested in Microsoft Edge on a Mac. Not yet tried on an iPad or on a real exhibit._
 
