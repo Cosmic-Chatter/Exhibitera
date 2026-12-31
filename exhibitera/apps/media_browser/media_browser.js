@@ -152,6 +152,13 @@ function fitCardTitles () {
   const titles = document.getElementsByClassName('cardTitle')
   if (titles.length === 0) return
 
+  // Remove the results of the last fit. Otherwise, a title that was on one line could never wrap.
+  for (const title of titles) {
+    title.style.whiteSpace = ''
+    const text = title.querySelector('.textFitted')
+    if (text) text.style.fontSize = ''
+  }
+
   const fontSize = parseFloat(window.getComputedStyle(titles[0], null).getPropertyValue('font-size'))
   try {
     textFit(titles, { maxFontSize: fontSize })

@@ -184,6 +184,23 @@ def test_titles_are_fitted_again_when_their_font_loads():
     assert result == {"errors": [], "before": 2, "after": 3}
 
 
+def test_fitting_a_title_does_not_depend_on_the_last_fit():
+    result = run("""
+        await browser.wait(50) // Let the first page finish
+        const title = all('.cardTitle')[0]
+        const found = []
+        window.textFit = globalThis.textFit = () => {
+          found.push([title.style.whiteSpace, title.querySelector('.textFitted')?.style.fontSize ?? ''])
+          title.innerHTML = '<span class="textFitted" style="font-size: 20px">Title</span>'
+          title.style.whiteSpace = 'nowrap'
+        }
+        resize(2000, 1000)
+        resize(1000, 2000)
+        report({ errors: browser.errors, found })
+    """)
+    assert result == {"errors": [], "found": [["", ""], ["", ""]]}
+
+
 def test_the_setup_page_shows_the_default_title_height():
     page = (page_scripts.EXHIBITERA_DIR / "apps" / "media_browser" / "setup.html").read_text(encoding="UTF-8")
     assert re.search(r'id="titleHeightSlider".*?data-start="(\d+)"', page).group(1) == "100"

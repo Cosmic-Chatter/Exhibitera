@@ -177,7 +177,9 @@ body {
 #displayPane {
     touch-action: pan-x pan-y;
     overflow: hidden;
+    /* In Safari, vh includes the area behind the toolbar and tabs. Older browsers don't support dvh, which doesn't. */
     height: 100vh;
+    height: 100dvh;
 }
 #filterOptions {
     width: 25vmax;
@@ -186,6 +188,7 @@ body {
 #mediaLightbox {
     position: absolute;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     top: 0vh;
     left: 0px;
@@ -297,6 +300,7 @@ body {
 }
 #resultsRow {
     padding-top: 2.5vh;
+    padding-top: 2.5dvh;
     transition: 300ms;
 }
 #searchInput {

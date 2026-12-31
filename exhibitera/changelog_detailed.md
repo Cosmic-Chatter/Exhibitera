@@ -6,6 +6,15 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: bottom of the screen cut off in Safari
+_2026-12-30. Tested in Safari on a simulated iPad and in Microsoft Edge on a Mac. Not yet tried on a real iPad._
+
+**Fixed**
+- When Safari's toolbar and tabs were showing, the bottom of the grid and the lightbox was cut off, including the credit line.
+
+**Technical**
+- The grid and lightbox use `dvh` instead of `vh` for their height. Browsers that don't support it still use `vh`.
+
 ### Media Browser: long titles in the grid
 _2026-12-30. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not yet tried on a real exhibit._
 
@@ -21,6 +30,7 @@ _2026-12-30. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad
 **Technical**
 - The app used 50% of the whole card for the title instead of 50% of the space below the image, so the card overflowed.
 - Titles were fitted before their font loaded. Now, they're fitted again when it has.
+- Each fit now starts over. Otherwise, a title that fit on one line at first could never wrap, which made it smaller than necessary.
 - Tests: additions to `apps/tests/unit/media_browser_grid_test.py`
 
 ### Media Browser: thumbnail grid
