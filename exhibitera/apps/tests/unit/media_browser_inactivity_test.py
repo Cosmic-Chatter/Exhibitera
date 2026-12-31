@@ -6,6 +6,9 @@ Otherwise, a missing or damaged file would leave the exhibit showing the last vi
 # Standard modules
 import json
 
+# Third-party modules
+import pytest
+
 # Exhibitera modules
 from exhibitera.common.tests import page_scripts
 
@@ -93,6 +96,37 @@ def test_a_playing_video_keeps_the_lightbox_open_until_it_stops():
         report({{ errors: browser.errors, whilePlaying, afterStopping: isOpen() }})
     """)
     assert result == {"errors": [], "whilePlaying": True, "afterStopping": False}
+
+
+@pytest.mark.parametrize("event", ["scroll", "touchstart", "wheel"])
+def test_reading_a_long_caption_keeps_the_lightbox_open(event):
+    result = run(f"""
+        open(0)
+        set(byID('mediaLightboxVideo'), {{ paused: true }})
+        for (let i = 0; i < 6; i++) {{
+          await browser.wait({TIMEOUT} * 0.4)
+          byID('mediaLightboxCaption').dispatchEvent(new window.Event('{event}'))
+        }}
+        const whileReading = isOpen()
+        await leave()
+        report({{ errors: browser.errors, whileReading, afterTimeout: isOpen() }})
+    """)
+    assert result == {"errors": [], "whileReading": True, "afterTimeout": False}
+
+
+def test_a_caption_starts_at_the_top():
+    result = run("""
+        const caption = byID('mediaLightboxCaption')
+        const displays = []
+        let position = 100 // Where the last visitor left it
+        Object.defineProperty(caption, 'scrollTop', { get: () => position, set: (value) => {
+          displays.push(byID('mediaLightbox').style.display)
+          position = value
+        } })
+        open(0)
+        report({ errors: browser.errors, position, displays })
+    """)
+    assert result == {"errors": [], "position": 0, "displays": ["flex"]}
 
 
 def test_an_attractor_video_that_cannot_play_does_not_stop_the_timeout():

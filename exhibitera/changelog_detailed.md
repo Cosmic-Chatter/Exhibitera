@@ -6,6 +6,16 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: long captions
+_2026-12-30. Tested in Microsoft Edge on a Mac, with a mouse wheel and simulated touch. Not yet tried on a real exhibit._
+
+**Fixed**
+- The lightbox could close while someone was scrolling a long caption. Now, scrolling or touching the caption restarts the inactivity timeout.
+- A caption could open partway down, where the last one was left. Now, each one starts at the top.
+
+**Technical**
+- Tests: additions to `apps/tests/unit/media_browser_inactivity_test.py`
+
 ### Media Browser: bottom of the screen cut off in Safari
 _2026-12-30. Tested in Safari on a simulated iPad and in Microsoft Edge on a Mac. Not yet tried on a real iPad._
 

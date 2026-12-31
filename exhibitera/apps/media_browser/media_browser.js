@@ -678,6 +678,7 @@ function showMediaInLightbox (media, details = {}) {
   }
 
   lightbox.style.display = 'flex'
+  captionDiv.scrollTop = 0
   zoomContainer.style.pointerEvents = ''
   // Images start the fade when they're ready. If that takes too long, use the thumbnail for now to show the tap worked.
   fadeTimer = mimetype === 'image'
@@ -1183,6 +1184,10 @@ document.getElementById('mediaLightboxVideo').addEventListener('loadedmetadata',
 document.querySelectorAll('.hideLightboxTrigger').forEach((el) => {
   el.addEventListener('click', hideMediaLightBox)
 })
+for (const type of ['scroll', 'touchstart', 'wheel']) {
+  // Reading a long caption doesn't involve any clicks
+  document.getElementById('mediaLightboxCaption').addEventListener(type, resetActivityTimer, { passive: true })
+}
 document.getElementById('mediaLightboxVideo').addEventListener('ended', (event) => {
   resetActivityTimer()
 })
