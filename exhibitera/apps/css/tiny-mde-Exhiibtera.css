@@ -11,6 +11,16 @@
     border-top-right-radius: 0;
     border-bottom-left-radius: var(--bs-border-radius);
     border-bottom-right-radius: var(--bs-border-radius);
+    transition: border-color .15s ease-in-out, box-shadow .15s ease-in-out;
+}
+.TinyMDE:focus{
+    /* The same as Bootstrap's .form-control */
+    border-color: #86b7fe;
+    outline: 0;
+    box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25);
+    /* Otherwise, the buttons above cover part of the shadow */
+    position: relative;
+    z-index: 1;
 }
 .TMBlankLine{
     height:24px
@@ -181,4 +191,12 @@
         fill:#000;
         background-color:#e0e0ff
     }
+}
+
+/* The placeholder, for editors that have one */
+.TinyMDE > .TMBlankLine:only-child::before {
+    content: var(--placeholder, none);
+    position: absolute; /* Otherwise, it would move the cursor */
+    opacity: 0.5;
+    pointer-events: none;
 }

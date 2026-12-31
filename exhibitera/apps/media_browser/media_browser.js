@@ -11,7 +11,7 @@ function changePage (direction) {
   // Display a new page of results
 
   const lastPage = getLastPage(getMatchingItems())
-  const loop = exCommon.config.definition?.behavior?.loop_results ?? true
+  const loop = shouldLoop()
 
   currentPage += direction === 'forward' ? 1 : -1
   if (currentPage > lastPage) {
@@ -20,6 +20,12 @@ function changePage (direction) {
     currentPage = loop ? lastPage : 0
   }
   populateResultsRow()
+}
+
+function shouldLoop () {
+  // Return whether going past the last page leads to the first one, and the other way around
+
+  return exCommon.config.definition?.behavior?.loop_results ?? true
 }
 
 function getLastPage (items) {
@@ -32,12 +38,23 @@ function getMatchingItems () {
   // Return the items that have a file and match every filter that is set, in order
 
   const { content, content_order: order } = exCommon.config.definition
-  const filters = Array.from(document.getElementsByClassName('filter-entry')).filter((el) => el.value)
+  const filters = getActiveFilters()
 
   return order
     .map((uuid) => content[uuid])
-    .filter((item) => item.filename &&
-      filters.every((el) => item.filter_data?.[el.dataset.uuid]?.value === el.value))
+    .filter((item) => item.filename && filters.every((el) => getFilterValue(item, el.dataset.uuid) === el.value))
+}
+
+function getActiveFilters () {
+  // Return the select element of every filter that is set
+
+  return Array.from(document.getElementsByClassName('filter-entry')).filter((el) => el.value)
+}
+
+function getFilterValue (item, filterUUID) {
+  // Return the item's value for the given filter, or an empty string if it doesn't have one
+
+  return String(item.filter_data?.[filterUUID]?.value ?? '').trim()
 }
 
 function clear () {
@@ -265,11 +282,10 @@ function _getFilterOptions (filterUUID) {
   // Iterate through all content items
   for (const itemUuid of exCommon.config.definition.content_order) {
     const item = exCommon.config.definition.content[itemUuid]
+    if (!item.filename) continue // The grid doesn't show this item
 
-    // Check if this item has filter_data and the specific filter
-    if (item.filter_data && item.filter_data[filterUUID]) {
-      uniqueValues.add(item.filter_data[filterUUID].value)
-    }
+    const value = getFilterValue(item, filterUUID)
+    if (value) uniqueValues.add(value)
   }
 
   return exUtilities.sortAlphabetically(Array.from(uniqueValues))
@@ -292,16 +308,13 @@ function _populateResultsRow (currentKey) {
   document.getElementById('resultsRow').innerHTML = ''
 
   const filteredData = getMatchingItems()
-  currentPage = Math.min(currentPage, getLastPage(filteredData))
+  const lastPage = getLastPage(filteredData)
+  currentPage = Math.min(currentPage, lastPage)
 
-  // If there are fewer matches than the max allowed per page, hide the arrows.
-  if (filteredData.length <= cardsPerPage) {
-    document.getElementById('previousPageButton').style.display = 'none'
-    document.getElementById('nextPageButton').style.display = 'none'
-  } else {
-    document.getElementById('previousPageButton').style.display = 'block'
-    document.getElementById('nextPageButton').style.display = 'block'
-  }
+  // Only show the arrows that lead to another page
+  const loop = shouldLoop() && lastPage > 0
+  document.getElementById('previousPageButton').style.display = loop || currentPage > 0 ? 'block' : 'none'
+  document.getElementById('nextPageButton').style.display = loop || currentPage < lastPage ? 'block' : 'none'
 
   // Make sure we have the correct number of results to display
   const displayedResults = filteredData.slice(cardsPerPage * currentPage, cardsPerPage * (currentPage + 1))
@@ -310,11 +323,24 @@ function _populateResultsRow (currentKey) {
   for (const item of displayedResults) {
     createCard(item)
   }
+  if (filteredData.length === 0 && getActiveFilters().length > 0) showNoMatchesMessage()
 
   fitCardTitles()
   setTimeout(fitCardTitles, 10) // Sometimes need to run twice on first load
   document.fonts.ready.then(fitCardTitles) // Until its font loads, a title's size is based on a different font
   document.getElementById('resultsRow').style.opacity = 1
+}
+
+function showNoMatchesMessage () {
+  // Explain why the grid is empty
+
+  const text = exCommon.config.definition.languages?.[currentLang]?.no_matches_text ?? ''
+  if (text.trim() === '') return
+
+  const message = document.createElement('div')
+  message.id = 'noMatchesMessage'
+  message.innerHTML = exMarkdown.formatText(text, { string: true, removeParagraph: true })
+  document.getElementById('resultsRow').appendChild(message)
 }
 
 function populateResultsRow (currentKey = '') {
@@ -426,6 +452,7 @@ function loadDefinition (def) {
   root.style.setProperty('--lightboxCaptionColor', '#e6e6e2')
   root.style.setProperty('--lightboxCreditColor', '#6b7280')
   root.style.setProperty('--subtitleColor', '#f5f5f0')
+  root.style.setProperty('--noMatchesColor', 'var(--titleColor)') // This suits the background of older definitions
 
   // Then, apply the definition settings
   for (let key of Object.keys(def.style.color)) {
@@ -465,7 +492,10 @@ function loadDefinition (def) {
   root.style.setProperty('--filter_label-font', 'var(--font-stack-sans)')
   root.style.setProperty('--filter_text-font', 'var(--font-stack-sans)')
   root.style.setProperty('--subtitle-font', 'var(--font-stack-sans)')
-  root.style.setProperty('--subtitle-font-axes', '"wght" 500') // Definitions made before 6.2 don't set this
+  root.style.setProperty('--no_matches-font', 'var(--font-stack-sans)')
+  // Definitions made before 6.2 don't set these
+  root.style.setProperty('--subtitle-font-axes', '"wght" 500')
+  root.style.setProperty('--no_matches-font-axes', '"wght" 700')
 
   exCommon.configureFonts(def?.style?.font)
 
@@ -480,6 +510,7 @@ function loadDefinition (def) {
   root.style.setProperty('--filter_label-font-adjust', 0)
   root.style.setProperty('--filter_text-font-adjust', 0)
   root.style.setProperty('--subtitle-font-adjust', 0)
+  root.style.setProperty('--no_matches-font-adjust', 0)
 
   // Then, apply the definition settings
   for (const key of Object.keys(def.style.text_size)) {

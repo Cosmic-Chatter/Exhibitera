@@ -949,6 +949,12 @@
                           </div>
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">
+                          <label for="colorPicker_noMatchesColor" class="form-label">No matches text</label>
+                          <div>
+                            <input id="colorPicker_noMatchesColor" type="text" class="coloris form-control" value="#f5f5f0" data-property="noMatchesColor" data-default="#f5f5f0">
+                          </div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-4">
                           <label for="colorPicker_lightboxBackgroundColor" class="form-label">Lightbox background</label>
                           <div>
                             <input id="colorPicker_lightboxBackgroundColor" type="text" class="coloris form-control" value="#0f1419f9" data-property="lightboxBackgroundColor" data-default="#0f1419f9">
@@ -1035,6 +1041,13 @@
                           data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
                           data-default-axes="{ wght: 400, wdth: 100 }">
                         </div>
+
+                        <div class="col-12 col-md-6 col-xl-3 advanced-font-picker" 
+                          data-constAFP-name="No matches text" 
+                          data-constAFP-path="style>font>no_matches" 
+                          data-default-font="Noto/NotoSans-VariableFont_wdth,wght.ttf"
+                          data-default-axes="{ wght: 700, wdth: 100 }">
+                        </div>
                       </div>
 
                       <h4 class="mt-2">Text size</h4>
@@ -1066,6 +1079,10 @@
                         <div class="col-12 col-md-6 col-lg-4">
                           <label for="filter_textTextSizeSlider" class="form-label">Filter text</label>
                           <input id="filter_textTextSizeSlider" type="range" class="form-range text-size-slider" data-property="filter_text" min="-1.5", max="1.5" start="0" step="0.5">
+                        </div>
+                        <div class="col-12 col-md-6 col-lg-4">
+                          <label for="no_matchesTextSizeSlider" class="form-label">No matches text</label>
+                          <input id="no_matchesTextSizeSlider" type="range" class="form-range text-size-slider" data-property="no_matches" min="-1", max="2" start="0" step="0.25">
                         </div>
                       </div>
                     </div>

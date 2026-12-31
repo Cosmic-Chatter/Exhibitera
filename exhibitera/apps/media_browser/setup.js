@@ -1,3 +1,5 @@
+/* global bootstrap */
+
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
@@ -204,6 +206,7 @@ async function wizardCreateDefinition () {
       lightboxCaptionColor: '#1a2b3c',
       lightboxCreditColor: '#c3512f',
       lightboxTitleColor: '#0f1419',
+      noMatchesColor: '#0f1419',
       subtitleColor: '#f5f5f0', // Subtitles have a dark background in both schemes
       titleColor: '#0f1419'
     })
@@ -362,7 +365,7 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('imageShapeSelect').value = 'original'
 
   // Reset style options
-  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor']
+  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor', 'noMatchesColor']
   colorInputs.forEach((input) => {
     const el = document.getElementById('colorPicker_' + input)
     el.value = el.getAttribute('data-default')
@@ -385,6 +388,9 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('Lightbox_captionTextSizeSlider').value = 0
   document.getElementById('Lightbox_creditTextSizeSlider').value = 0
   document.getElementById('subtitleTextSizeSlider').value = 0
+  document.getElementById('filter_labelTextSizeSlider').value = 0
+  document.getElementById('filter_textTextSizeSlider').value = 0
+  document.getElementById('no_matchesTextSizeSlider').value = 0
 
   rebuildLanguageElements([]) // Must be at end
 }
@@ -430,6 +436,10 @@ function editDefinition (uuid = '') {
 
   exSetup.updateAdvancedColorPicker('style>background', def?.style?.background)
   exSetup.showDefinitionStyle(def)
+  if (def?.style?.color?.titleColor && !def.style.color.noMatchesColor) {
+    // Definitions made before 6.2 don't set this, so the app uses the color of the titles
+    exSetup.updateColorPickers({ noMatchesColor: def.style.color.titleColor })
+  }
 
   // Set up any existing languages and tabs
   // In Ex5.3, we added the language_order field. If it doesn't exist
@@ -938,6 +948,48 @@ function _rebuildFilterInterface (lang) {
     })
     deleteCol.appendChild(deleteButton)
   }
+
+  if ((langDef?.filter_order?.length ?? 0) > 0) row.appendChild(createNoMatchesEditor(lang))
+}
+
+function createNoMatchesEditor (lang) {
+  // Return an editor for the message that shows when no items match the filters
+
+  const col = document.createElement('div')
+  col.classList = 'col-12 mt-4'
+
+  const label = document.createElement('label')
+  label.classList = 'form-label'
+  label.textContent = 'No matches message '
+  col.appendChild(label)
+
+  const help = document.createElement('span')
+  help.classList = 'badge bg-info ml-1 align-middle'
+  help.style.fontSize = '0.55em'
+  help.textContent = '?'
+  help.title = 'Shown when no items match the filters a guest has chosen. Leave blank to show nothing.'
+  label.appendChild(help)
+  new bootstrap.Tooltip(help) // eslint-disable-line no-new
+
+  const commandDiv = document.createElement('div')
+  col.appendChild(commandDiv)
+
+  const editorDiv = document.createElement('div')
+  editorDiv.id = 'noMatchesInput_' + lang
+  col.appendChild(editorDiv)
+
+  exMarkdown.createMarkdownEditor({
+    content: exSetup.config.workingDefinition.languages[lang]?.no_matches_text ?? '',
+    placeholder: 'Example: No matching items',
+    editorDiv,
+    commandDiv,
+    commands: ['basic'],
+    callback: (content) => {
+      exSetup.updateWorkingDefinition(['languages', lang, 'no_matches_text'], content)
+      exSetup.previewDefinition(true)
+    }
+  })
+  return col
 }
 
 function moveFilterInLanguage (lang, filterUUID, direction) {
@@ -1555,6 +1607,7 @@ exSetup.configure({
         lightboxCaptionColor: '#e6e6e2',
         lightboxCreditColor: '#6b7280',
         lightboxTitleColor: '#f5f5f0',
+        noMatchesColor: '#f5f5f0',
         subtitleColor: '#f5f5f0',
         titleColor: '#f5f5f0'
       },
@@ -1565,6 +1618,7 @@ exSetup.configure({
         Title: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
         filter_label: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
         filter_text: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 400, wdth: 100 } },
+        no_matches: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 700, wdth: 100 } },
         subtitle: { path: '/_fonts/Noto/NotoSans-VariableFont_wdth,wght.ttf', axes: { wght: 500, wdth: 100 } }
       },
       layout: {},

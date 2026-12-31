@@ -10,6 +10,7 @@
     --lightboxCaptionColor: #e6e6e2;
     --lightboxCreditColor: #6b7280;
     --subtitleColor: #f5f5f0;
+    --noMatchesColor: var(--titleColor);
 
     /* Font faces */
     --Title-font: var(--font-stack-sans);
@@ -19,6 +20,7 @@
     --filter_label-font: var(--font-stack-sans);
     --filter_text-font: var(--font-stack-sans);
     --subtitle-font: var(--font-stack-sans);
+    --no_matches-font: var(--font-stack-sans);
 
     /* Variable font axes */
     --Title-font-axes: "wght" 700;
@@ -28,6 +30,7 @@
     --filter_label-font-axes: "wght" 700;
     --filter_text-font-axes: "wght" 700;
     --subtitle-font-axes: "wght" 500;
+    --no_matches-font-axes: "wght" 700;
 
     /* Font modifiers */
     --fontModifier: '1.0';
@@ -38,6 +41,7 @@
     --filter_label-font-adjust: 0;
     --filter_text-font-adjust: 0;
     --subtitle-font-adjust: 0;
+    --no_matches-font-adjust: 0;
 }
 
 html {
@@ -302,6 +306,16 @@ body {
     padding-top: 2.5vh;
     padding-top: 2.5dvh;
     transition: 300ms;
+}
+#noMatchesMessage {
+    align-self: center;
+    width: 100%;
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: calc(3vmax + var(--no_matches-font-adjust)*1vmax);
+    color: var(--noMatchesColor);
+    font-family: var(--no_matches-font);
+    font-variation-settings: var(--no_matches-font-axes);
 }
 #searchInput {
     outline: none;
