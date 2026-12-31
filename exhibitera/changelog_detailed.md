@@ -6,6 +6,45 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: page arrows
+_2026-12-30. Tested in Microsoft Edge on a Mac. Not yet tried on a real exhibit._
+
+**Fixed**
+- When _Loop results_ is off, the back arrow no longer shows on the first page, or the forward arrow on the last page. They didn't do anything there.
+
+**Technical**
+- Tests: additions to `apps/tests/unit/media_browser_grid_test.py`
+
+### Setup pages: formatted text fields
+_2026-12-30. Tested in Microsoft Edge on a Mac._
+
+**Improved**
+- Text fields with formatting buttons now have the same blue glow as other fields when they're selected. Before, they had the browser's own outline, which is black in Edge. This affects the setup pages of all apps with these fields.
+
+### Media Browser: filters
+_2026-12-30. Tested in Microsoft Edge on a Mac. Not yet tried on an iPad or a real exhibit._
+
+**New**
+- A message can show when no items match a visitor's filters, instead of an empty screen.
+  - Each language has its own message, under Filters on the setup page. It can have bold and italic text.
+  - The Appearance section has its color, font and text size, called "No matches text".
+
+**Fixed**
+- Filters could have an extra blank choice, from items without a value for that filter.
+- A filter could list the same choice twice if one had an extra space at the end.
+- A filter could list choices from items that don't have a file, which the grid doesn't show.
+- On the setup page, the text sizes for filters could be carried over from the last definition that was open.
+
+**Good to know**
+- The message starts out blank, which shows nothing. Existing exhibits need one added.
+- In existing exhibits, the message uses the color of the item titles until its own color is set.
+
+**Technical**
+- New language property in definitions: `no_matches_text`
+- Markdown editors on setup pages can have a `placeholder`.
+- New style properties: `noMatchesColor` under `color`, and `no_matches` under `font` and `text_size`. Definitions without them use the defaults.
+- Tests: `apps/tests/unit/media_browser_filters_test.py`
+
 ### Media Browser: long captions
 _2026-12-30. Tested in Microsoft Edge on a Mac, with a mouse wheel and simulated touch. Not yet tried on a real exhibit._
 

@@ -46,6 +46,8 @@ export class ExhibiteraMarkdownEditor {
       content: options.content,
       element: options.editorDiv
     })
+    // The style sheet shows this while the editor is empty
+    if (options.placeholder) options.editorDiv.style.setProperty('--placeholder', JSON.stringify(options.placeholder))
 
     // Initialize the undo cache with the starting state
     this.appendToUndo(options.content)

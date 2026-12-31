@@ -100,6 +100,41 @@ def test_going_back_from_the_first_page_never_shows_a_blank_page(loop, expected)
     assert result == {"errors": [], "previous": expected}
 
 
+@pytest.mark.parametrize("loop, items, expected", [
+    (True, 14, ["both", "both", "both", "both"]),  # The fourth is the first page again
+    (False, 14, ["next", "both", "previous", "previous"]),
+    (True, 6, ["none", "none", "none", "none"]), (False, 6, ["none", "none", "none", "none"])])
+def test_only_arrows_that_lead_to_another_page_are_shown(loop, items, expected):
+    result = run("""
+        const arrows = () => {
+          const [previous, next] = ['previousPageButton', 'nextPageButton']
+            .map((id) => window.document.getElementById(id).style.display !== 'none')
+          return previous && next ? 'both' : previous ? 'previous' : next ? 'next' : 'none'
+        }
+        const seen = [arrows()]
+        for (let i = 0; i < 3; i++) {
+          await press('nextPageButton', 1)
+          seen.push(arrows())
+        }
+        report({ errors: browser.errors, seen })
+    """, items=items, loop=loop)
+    assert result == {"errors": [], "seen": expected}
+
+
+def test_arrows_are_updated_when_a_filter_changes_the_number_of_pages():
+    result = run("""
+        const shows = () => ['previousPageButton', 'nextPageButton']
+          .map((id) => window.document.getElementById(id).style.display !== 'none')
+        await press('nextPageButton', 1)
+        const before = shows()
+        await filter('A') // Starts again from the first page
+        const two = shows()
+        await filter('')
+        report({ errors: browser.errors, before, two, after: shows() })
+    """, items=14, matching=8, loop=False)
+    assert result == {"errors": [], "before": [True, True], "two": [False, True], "after": [False, True]}
+
+
 def test_items_without_a_file_do_not_add_a_page():
     result = run("report({ errors: browser.errors, next: await press('nextPageButton', 2) })", items=12, without_file=1)
     assert result == {"errors": [], "next": [6, 6]}
