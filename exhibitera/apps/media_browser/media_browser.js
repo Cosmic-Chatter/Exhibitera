@@ -313,8 +313,8 @@ function _populateResultsRow (currentKey) {
 
   // Only show the arrows that lead to another page
   const loop = shouldLoop() && lastPage > 0
-  document.getElementById('previousPageButton').style.display = loop || currentPage > 0 ? 'block' : 'none'
-  document.getElementById('nextPageButton').style.display = loop || currentPage < lastPage ? 'block' : 'none'
+  document.getElementById('previousPageButton').classList.toggle('hidden', !loop && currentPage === 0)
+  document.getElementById('nextPageButton').classList.toggle('hidden', !loop && currentPage === lastPage)
 
   // Make sure we have the correct number of results to display
   const displayedResults = filteredData.slice(cardsPerPage * currentPage, cardsPerPage * (currentPage + 1))

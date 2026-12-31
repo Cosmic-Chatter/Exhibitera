@@ -108,7 +108,7 @@ def test_only_arrows_that_lead_to_another_page_are_shown(loop, items, expected):
     result = run("""
         const arrows = () => {
           const [previous, next] = ['previousPageButton', 'nextPageButton']
-            .map((id) => window.document.getElementById(id).style.display !== 'none')
+            .map((id) => !window.document.getElementById(id).classList.contains('hidden'))
           return previous && next ? 'both' : previous ? 'previous' : next ? 'next' : 'none'
         }
         const seen = [arrows()]
@@ -124,7 +124,7 @@ def test_only_arrows_that_lead_to_another_page_are_shown(loop, items, expected):
 def test_arrows_are_updated_when_a_filter_changes_the_number_of_pages():
     result = run("""
         const shows = () => ['previousPageButton', 'nextPageButton']
-          .map((id) => window.document.getElementById(id).style.display !== 'none')
+          .map((id) => !window.document.getElementById(id).classList.contains('hidden'))
         await press('nextPageButton', 1)
         const before = shows()
         await filter('A') // Starts again from the first page

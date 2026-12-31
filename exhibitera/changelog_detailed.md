@@ -11,6 +11,7 @@ _2026-12-30. Tested in Microsoft Edge on a Mac. Not yet tried on a real exhibit.
 
 **Fixed**
 - When _Loop results_ is off, the back arrow no longer shows on the first page, or the forward arrow on the last page. They didn't do anything there.
+- The arrows fade in and out instead of appearing and disappearing suddenly.
 
 **Technical**
 - Tests: additions to `apps/tests/unit/media_browser_grid_test.py`

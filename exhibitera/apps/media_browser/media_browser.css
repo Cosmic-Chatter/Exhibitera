@@ -114,7 +114,13 @@ body {
 .langSwitch-entry {
     font-size: 3vmin;
   }
+.pageButton.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none; /* It's still visible while it fades out */
+}
 .pageButton {
+    transition: opacity 400ms, visibility 400ms;
     font-size: 5vw;
     background-color: RGBA(97,92,92,0.5)!important;
     outline: none;
