@@ -6,6 +6,23 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: long titles in the grid
+_2026-12-30. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not yet tried on a real exhibit._
+
+**Fixed**
+- Long titles could run into the row below. Now, titles shrink to fit in their card, as the setup page says.
+- In the default layout, the thumbnails were too high, which could cut off their tops.
+
+**Good to know**
+- If _Title height_ was never changed, titles now use all of the space below the image. The setup page shows this as 100% instead of 50%. The app never used the 50%.
+- Long titles are smaller than before in that layout.
+- The lines of a title are closer together, so that long titles can be larger.
+
+**Technical**
+- The app used 50% of the whole card for the title instead of 50% of the space below the image, so the card overflowed.
+- Titles were fitted before their font loaded. Now, they're fitted again when it has.
+- Tests: additions to `apps/tests/unit/media_browser_grid_test.py`
+
 ### Media Browser: thumbnail grid
 _2026-12-30. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not yet tried on a real exhibit._
 

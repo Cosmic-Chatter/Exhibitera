@@ -57,14 +57,23 @@ body {
     height: 100vh;
 }
 .cardTitleContainer {
-    margin-top: 1vmax;
+    /* The gap and the title never take more than the space left by the image. Otherwise, the card would overflow. */
+    --space: calc(var(--card-height) * var(--title-space));
+    --gap: min(1vmax, var(--space) * 0.2);
+    margin-top: var(--gap);
+    height: min(var(--space) * var(--title-height), var(--space) - var(--gap));
 }
 .cardTitle {
+    line-height: 1.2;
     font-size: calc(3vmax + var(--Title-font-adjust)*1vmax);
     font-family: var(--Title-font);
     font-variation-settings: var(--Title-font-axes);
     color: var(--titleColor);
     height: 80%;
+}
+.cardTitle .textFitted {
+    /* Otherwise, a title that was shrunk sits lower, where the text would be at its original size */
+    vertical-align: top;
 }
 .container-fluid {
     touch-action: pan-x pan-y;

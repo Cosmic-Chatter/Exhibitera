@@ -1,10 +1,11 @@
-"""Test the pages and thumbnail shapes of Media Browser's grid.
+"""Test the pages, thumbnail shapes, and titles of Media Browser's grid.
 
 jsdom doesn't lay out pages, so these tests check the values that the style sheet uses, not the final sizes.
 """
 
 # Standard modules
 import json
+import re
 
 # Third-party modules
 import pytest
@@ -150,3 +151,39 @@ def test_cards_fit_the_screen_after_it_turns():
         report({ errors: browser.errors, horizontal, vertical: variable('--card-height') })
     """)
     assert result == {"errors": [], "horizontal": 487.5, "vertical": 975}
+
+
+@pytest.mark.parametrize("layout, space, height", [
+    ({}, 0.3, 1), ({"image_height": 60}, 0.4, 1), ({"title_height": 40}, 0.3, 0.4),
+    ({"image_height": 80, "title_height": 50}, 0.2, 0.5)
+])
+def test_titles_use_the_space_left_by_the_image(layout, space, height):
+    result = run("""
+        const title = all('.cardTitleContainer')[0]
+        report({ errors: browser.errors, space: variable('--title-space', title),
+                 height: variable('--title-height', title) })
+    """, layout=layout)
+    assert result == {"errors": [], "space": pytest.approx(space), "height": pytest.approx(height)}
+
+
+def test_titles_are_fitted_again_when_their_font_loads():
+    result = run("""
+        await browser.wait(50) // Let the first page finish
+        let fitted = 0
+        window.textFit = globalThis.textFit = () => { fitted += 1 }
+        let finishLoading
+        const ready = new Promise((resolve) => { finishLoading = resolve })
+        Object.defineProperty(window.document.fonts, 'ready', { configurable: true, value: ready })
+        await press('nextPageButton', 1)
+        await browser.wait(50)
+        const before = fitted
+        finishLoading()
+        await browser.wait(10)
+        report({ errors: browser.errors, before, after: fitted })
+    """, items=12)
+    assert result == {"errors": [], "before": 2, "after": 3}
+
+
+def test_the_setup_page_shows_the_default_title_height():
+    page = (page_scripts.EXHIBITERA_DIR / "apps" / "media_browser" / "setup.html").read_text(encoding="UTF-8")
+    assert re.search(r'id="titleHeightSlider".*?data-start="(\d+)"', page).group(1) == "100"

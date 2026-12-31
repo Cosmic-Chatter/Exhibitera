@@ -114,11 +114,9 @@ function createCard (obj) {
 
     const imageHeight = def?.style?.layout?.image_height ?? 70
 
-    if (def?.style?.layout?.title_height) {
-      titleCol.style.height = String(Math.round((100 - imageHeight) * def.style.layout.title_height / 100)) + '%'
-    } else {
-      titleCol.style.height = '50%'
-    }
+    // The style sheet uses these to size the title. Its height is a fraction of the space left by the image.
+    titleCol.style.setProperty('--title-space', (100 - imageHeight) / 100)
+    titleCol.style.setProperty('--title-height', (def?.style?.layout?.title_height || 100) / 100)
     card.appendChild(titleCol)
 
     titleSpan = document.createElement('div')
@@ -308,6 +306,7 @@ function _populateResultsRow (currentKey) {
 
   fitCardTitles()
   setTimeout(fitCardTitles, 10) // Sometimes need to run twice on first load
+  document.fonts.ready.then(fitCardTitles) // Until its font loads, a title's size is based on a different font
   document.getElementById('resultsRow').style.opacity = 1
 }
 
