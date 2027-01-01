@@ -8,18 +8,24 @@ import * as mbTiles from './tile_viewer.js'
 import * as mbZoom from './zoom.js'
 
 function changePage (direction) {
-  // Display a new page of results
+  // Display the next page of results (1) or the previous one (-1)
+
+  const page = getAdjacentPage(direction)
+  if (page === null) return
+
+  currentPage = page
+  populateResultsRow()
+}
+
+function getAdjacentPage (direction) {
+  // Return the index of the page after (1) or before (-1) the current one, or null if there isn't one
 
   const lastPage = getLastPage(getMatchingItems())
-  const loop = shouldLoop()
+  if (lastPage === 0) return null
 
-  currentPage += direction === 'forward' ? 1 : -1
-  if (currentPage > lastPage) {
-    currentPage = loop ? 0 : lastPage
-  } else if (currentPage < 0) {
-    currentPage = loop ? lastPage : 0
-  }
-  populateResultsRow()
+  const page = currentPage + direction
+  if (shouldLoop()) return (page + lastPage + 1) % (lastPage + 1)
+  return page < 0 || page > lastPage ? null : page
 }
 
 function shouldLoop () {
@@ -315,9 +321,8 @@ function _populateResultsRow (currentKey) {
   currentPage = Math.min(currentPage, lastPage)
 
   // Only show the arrows that lead to another page
-  const loop = shouldLoop() && lastPage > 0
-  document.getElementById('previousPageButton').classList.toggle('hidden', !loop && currentPage === 0)
-  document.getElementById('nextPageButton').classList.toggle('hidden', !loop && currentPage === lastPage)
+  document.getElementById('previousPageButton').classList.toggle('hidden', getAdjacentPage(-1) === null)
+  document.getElementById('nextPageButton').classList.toggle('hidden', getAdjacentPage(1) === null)
 
   // Make sure we have the correct number of results to display
   const displayedResults = filteredData.slice(cardsPerPage * currentPage, cardsPerPage * (currentPage + 1))
@@ -331,7 +336,14 @@ function _populateResultsRow (currentKey) {
   fitCardTitles()
   setTimeout(fitCardTitles, 10) // Sometimes need to run twice on first load
   document.fonts.ready.then(fitCardTitles) // Until its font loads, a title's size is based on a different font
-  document.getElementById('resultsRow').style.opacity = 1
+  const row = document.getElementById('resultsRow')
+  if (pageSwipe?.axis !== 'x') {
+    // If the last page was swiped away, show this one in the normal place instead of sliding it back
+    slideResults(0, true)
+    row.getBoundingClientRect() // Makes the browser apply that before the transition is turned on again
+    row.style.transition = ''
+  }
+  row.style.opacity = 1
 }
 
 function showNoMatchesMessage () {
@@ -1174,6 +1186,63 @@ function finishSwipe () {
   }
 }
 
+function startPageSwipe (event) {
+  // A finger or the mouse was pressed on the results, which might become a swipe to another page
+
+  if (!event.isPrimary || event.button !== 0 || event.target.closest('.btn-group')) return
+  pageSwipe = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, distance: 0 }
+}
+
+function movePageSwipe (event) {
+  // Slide the results sideways with the finger or mouse
+
+  if (event.pointerId !== pageSwipe?.id) return
+  resetActivityTimer()
+
+  const x = event.clientX - pageSwipe.x
+  const y = event.clientY - pageSwipe.y
+  if (!pageSwipe.axis) {
+    if (Math.hypot(x, y) < 10) return
+    pageSwipe.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y'
+  }
+  if (pageSwipe.axis === 'y') return
+
+  pageSwipe.distance = x
+  const leadsSomewhere = getAdjacentPage(getSwipeDirection(x)) !== null
+  slideResults(leadsSomewhere ? x : x / 4, true)
+}
+
+function finishPageSwipe (event) {
+  // If the results were swiped far enough, change to another page. Otherwise, let them settle.
+
+  if (event.pointerId !== pageSwipe?.id) return
+  const { axis, distance } = pageSwipe
+  pageSwipe = null
+  if (axis !== 'x') return
+
+  // With a mouse, the browser reports a click after this, which shouldn't open an item
+  ignoreResultsClick = true
+  setTimeout(() => { ignoreResultsClick = false }, 0)
+
+  const width = document.getElementById('resultsRow').clientWidth
+  const direction = getSwipeDirection(distance)
+  const isFarEnough = Math.abs(distance) > Math.min(width * 0.15, 100)
+  if (event.type === 'pointerup' && isFarEnough && getAdjacentPage(direction) !== null) {
+    slideResults(distance + Math.sign(distance) * width / 4) // Keep going the same way while they fade out
+    changePage(direction)
+  } else {
+    slideResults(0)
+  }
+}
+
+function slideResults (distance, instantly = false) {
+  // Move the results sideways by the given number of pixels from their normal place
+
+  const row = document.getElementById('resultsRow')
+  row.style.transition = instantly ? 'none' : ''
+  row.style.transform = distance === 0 ? '' : `translateX(${distance}px)`
+}
+
 function resizeZoom () {
   // Keep the same part of the media in the center when the screen is turned or resized
 
@@ -1344,6 +1413,9 @@ let ignoreClick = false
 let canSwipe = false
 let swipe = null // The axis and distance (in pixels) of the current swipe
 
+let pageSwipe = null // Where the finger or mouse was pressed on the results and how far it has moved
+let ignoreResultsClick = false
+
 let openItem = null // The uuid of the item in the lightbox
 let changeTimer
 
@@ -1356,11 +1428,20 @@ let tapTimeout
 
 // Attach event listeners
 document.getElementById('previousPageButton').addEventListener('click', () => {
-  changePage('backward')
+  changePage(-1)
 })
 document.getElementById('nextPageButton').addEventListener('click', () => {
-  changePage('forward')
+  changePage(1)
 })
+const displayPane = document.getElementById('displayPane')
+displayPane.addEventListener('pointerdown', startPageSwipe)
+window.addEventListener('pointermove', movePageSwipe)
+window.addEventListener('pointerup', finishPageSwipe)
+window.addEventListener('pointercancel', finishPageSwipe)
+displayPane.addEventListener('dragstart', (event) => event.preventDefault()) // Otherwise, the mouse drags an image
+displayPane.addEventListener('click', (event) => {
+  if (ignoreResultsClick) event.stopPropagation()
+}, { capture: true })
 document.getElementById('previousItemButton').addEventListener('click', () => {
   if (!ignoreClick) changeItem(-1)
 })

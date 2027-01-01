@@ -6,6 +6,19 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: swiping between pages
+_2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
+
+**New**
+- Swiping the results sideways changes the page, with a finger or the mouse. The results follow the finger, and slide back if they aren't swiped far enough.
+
+**Good to know**
+- The _Loop results_ option also applies here. When it's off, swiping past the first or last page only moves the results a little.
+- In right-to-left languages, the directions are reversed, like the arrows.
+
+**Technical**
+- Tests: additions to `apps/tests/unit/media_browser_grid_test.py`
+
 ### Media Browser: page arrows
 _2027-01-01. Tested in Microsoft Edge on a Mac. The position was also checked in Safari on a simulated iPad._
 

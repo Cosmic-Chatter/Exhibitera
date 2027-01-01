@@ -9,6 +9,7 @@
 - Zoom in incredibly far if the image has the resolution to support it.
 - Using pinch-to-zoom now zooms to the location of the pinch.
 - Add subtitles to videos.
+- Use gestures to swipe between pages of items.
 - Use gestures to swipe between items from the lightbox.
 - Show a message if your filters result in zero matches.
 

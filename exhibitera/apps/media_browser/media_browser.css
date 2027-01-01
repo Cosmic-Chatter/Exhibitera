@@ -149,6 +149,8 @@ body {
 }
 .pageButton {
     margin-inline: -0.5rem; /* Let it use some of the column's padding */
+    position: relative;
+    z-index: 1; /* Stay above the results when they're swiped */
 }
 .pageButton:active, .lightboxButton:active {
     /* Darken the background, whatever its color is */
@@ -209,7 +211,9 @@ body {
     bottom: 0;
 }
 #displayPane {
-    touch-action: pan-x pan-y;
+    touch-action: pan-y; /* Swiping sideways changes the page */
+    user-select: none;
+    -webkit-user-select: none;
     overflow: hidden;
     /* In Safari, vh includes the area behind the toolbar and tabs. Older browsers don't support dvh, which doesn't. */
     height: 100vh;
@@ -325,6 +329,7 @@ body {
 }
 #filterDropdown {
     position: absolute;
+    z-index: 1;
     width: 5vmax;
     height: 5vmax;
     bottom: 0px;
@@ -334,6 +339,7 @@ body {
 }
 #langSwitchDropdown {
     position: absolute;
+    z-index: 1;
     width: 5vmax;
     height: 5vmax;
     bottom: 0px;
