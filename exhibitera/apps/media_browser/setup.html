@@ -708,7 +708,7 @@
                         <input class="form-check-input" type="checkbox" value="" id="loopResultsCheckbox" checked>
                         <label for="loopResultsCheckbox" class="form-label mb-0">
                           Loop results
-                          <span class="badge bg-info ml-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Reaching the final page of results will return to the first page." style="font-size: 0.55em;">?</span>
+                          <span class="badge bg-info ml-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Going past the last page returns to the first page. This also applies to moving between items in the lightbox." style="font-size: 0.55em;">?</span>
                         </label>
                       </div>
                     </div>
@@ -918,6 +918,15 @@
                         <div class="col-12 col-md-6 col-lg-4">
                           <div id="lightboxCreditHeightSlider" class="advanced-slider lightbox-slider" data-name="Credit height" data-path="style>layout>lightbox_credit_height" data-min="0" data-max="15" data-start="6" data-step="1" data-unit="%" data-note="How much of the lightbox's vertical space should be used for the credit line."></div>
                         </div>
+                        <div class="col-12">
+                          <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="" id="lightboxButtonsCheckbox" checked>
+                            <label for="lightboxButtonsCheckbox" class="form-label mb-0">
+                              Show buttons
+                              <span class="badge bg-info ml-1 align-middle" data-bs-toggle="tooltip" data-bs-placement="top" title="Show buttons on the lightbox for moving to the previous/next item. Guests can always swipe sideways to switch items." style="font-size: 0.55em;">?</span>
+                            </label>
+                          </div>
+                        </div>
                       </div>
 
                       <h4>Colors</h4>
@@ -976,6 +985,12 @@
                           <label for="colorPicker_lightboxCreditColor" class="form-label">Lightbox credit</label>
                           <div>
                             <input id="colorPicker_lightboxCreditColor" type="text" class="coloris form-control" value="#6b7280" data-property="lightboxCreditColor" data-default="#6b7280">
+                          </div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-4">
+                          <label for="colorPicker_lightboxButtonColor" class="form-label">Lightbox buttons</label>
+                          <div>
+                            <input id="colorPicker_lightboxButtonColor" type="text" class="coloris form-control" value="#f5f5f0" data-property="lightboxButtonColor" data-default="#f5f5f0">
                           </div>
                         </div>
                         <div class="col-12 col-sm-6 col-lg-4">

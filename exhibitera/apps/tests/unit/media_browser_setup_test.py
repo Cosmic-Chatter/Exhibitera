@@ -261,3 +261,13 @@ def test_the_setup_page_shows_the_layout_that_the_app_uses(layout, expected):
         extra.rows = Math.round(0.975 * window.innerHeight / parseFloat(row.style.getPropertyValue('--card-height')))
     """)
     assert app == {"errors": [], "columns": expected[1], "rows": int(expected[0]) // int(expected[1])}
+
+
+@pytest.mark.parametrize("style, expected", [
+    ({}, [True, "#f5f5f0"]),
+    ({"color": {"lightboxButtonColor": "#ffcc00"}, "layout": {"lightbox_buttons": False}}, [False, "#ffcc00"])])
+def test_the_lightbox_button_options(style, expected):
+    result = run_setup("""
+        extra.shown = [byID('lightboxButtonsCheckbox').checked, byID('colorPicker_lightboxButtonColor').value]
+    """, style=style)
+    assert result == {"errors": [], "shown": expected}

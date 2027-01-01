@@ -34,8 +34,8 @@
 
       <!-- Lightbox -->
       <div id="mediaLightbox">
-        <div style='width: 100vw; height: 100%;'>
-          <div class='row' style="height: 100%;">
+        <div id="lightboxPane">
+          <div id="lightboxContent" class='row'>
             <div class='col-12' style="max-height: 100%; padding-bottom: 1.5rem;">
               <div id="zoomContainer">
                 <audio id="mediaLightboxAudio" class="lightboxMedia"></audio>
@@ -61,6 +61,8 @@
               <button class='hideLightboxTrigger btn btn-lg btn-secondary' style="font-size: 50px;">╳</button>
             </div> -->
           </div>
+          <button id="previousItemButton" class="lightboxButton hidden" aria-label="Previous"></button>
+          <button id="nextItemButton" class="lightboxButton hidden" aria-label="Next"></button>
         </div>
       </div>
 

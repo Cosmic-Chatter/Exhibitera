@@ -204,6 +204,8 @@ function hideMediaLightBox () {
   audio.pause()
 
   const mediaLightbox = document.getElementById('mediaLightbox')
+  openItem = null
+  clearTimeout(changeTimer)
   clearTimeout(fadeTimer)
   fadeTimer = null
   mediaLightbox.style.opacity = 0
@@ -211,6 +213,7 @@ function hideMediaLightBox () {
   clearTimeout(lightboxTimer)
   lightboxTimer = setTimeout(() => {
     mediaLightbox.style.display = 'none'
+    mediaLightbox.classList.remove('changing')
     clearLightbox()
   }, 500)
 }
@@ -356,6 +359,9 @@ function displayMedia (uuid) {
   const def = exCommon.config.definition
   const obj = def.content[uuid]
 
+  openItem = uuid
+  updateLightboxButtons()
+
   const title = def.languages?.[currentLang].content?.[uuid]?.title ?? ''
   const caption = def.languages?.[currentLang].content?.[uuid]?.caption ?? ''
   const credit = def.languages?.[currentLang].content?.[uuid]?.credit ?? ''
@@ -368,6 +374,56 @@ function displayMedia (uuid) {
     thumbnail: obj?.custom_thumbnail,
     useOriginal: obj?.use_original_image
   })
+}
+
+function getAdjacentItem (direction) {
+  // Return the uuid of the item after (1) or before (-1) the one in the lightbox, or null if there isn't one
+
+  if (openItem === null) return null
+
+  const items = getMatchingItems().map((item) => item.uuid)
+  const index = items.indexOf(openItem)
+  if (index === -1 || items.length === 1) return null
+
+  if (shouldLoop()) return items[(index + direction + items.length) % items.length]
+  return items[index + direction] ?? null
+}
+
+function updateLightboxButtons () {
+  // Only show the buttons that lead to another item
+
+  document.getElementById('previousItemButton').classList.toggle('hidden', !getAdjacentItem(-1))
+  document.getElementById('nextItemButton').classList.toggle('hidden', !getAdjacentItem(1))
+}
+
+function changeItem (direction) {
+  // Replace the item in the lightbox with the one after (1) or before (-1) it
+
+  const uuid = getAdjacentItem(direction)
+  if (!uuid) return
+
+  openItem = uuid
+  updateLightboxButtons()
+
+  // Show the item's page in the grid, for when the lightbox closes
+  const index = getMatchingItems().findIndex((item) => item.uuid === uuid)
+  const page = Math.floor(index / cardsPerPage)
+  if (page !== currentPage) {
+    currentPage = page
+    populateResultsRow()
+  }
+
+  document.getElementById('mediaLightboxVideo').pause()
+  document.getElementById('mediaLightboxAudio').pause()
+
+  // Stop waiting for the current item, in case it's still loading
+  clearTimeout(fadeTimer)
+  fadeTimer = null
+  imageRequest = null
+
+  document.getElementById('mediaLightbox').classList.add('changing')
+  clearTimeout(changeTimer)
+  changeTimer = setTimeout(displayMedia, 200, uuid)
 }
 
 function updateParser (update) {
@@ -428,15 +484,14 @@ function loadDefinition (def) {
   numRows = Math.ceil(cardsPerPage / numCols)
   sizeGrid()
 
+  document.getElementById('mediaLightbox').classList.toggle('no-buttons', def?.style?.layout?.lightbox_buttons === false)
   document.getElementById('mediaLightboxTitle').style.height = String(def?.style?.layout?.lightbox_title_height ?? 9) + '%'
   document.getElementById('mediaLightboxCaption').style.height = String(def?.style?.layout?.lightbox_caption_height ?? 15) + '%'
   document.getElementById('mediaLightboxCredit').style.height = String(def?.style?.layout?.lightbox_credit_height ?? 6) + '%'
 
-  if (def.style.layout.lightbox_image_height) {
-    document.getElementById('zoomContainer').style.height = String(def.style.layout.lightbox_image_height) + '%'
-  } else {
-    document.getElementById('zoomContainer').style.height = '70%'
-  }
+  const imageHeight = def.style.layout.lightbox_image_height || 70
+  document.getElementById('zoomContainer').style.height = String(imageHeight) + '%'
+  document.getElementById('lightboxPane').style.setProperty('--lightbox-image-height', imageHeight / 100)
 
   // Modify the style
 
@@ -451,6 +506,7 @@ function loadDefinition (def) {
   root.style.setProperty('--lightboxTitleColor', '#f5f5f0')
   root.style.setProperty('--lightboxCaptionColor', '#e6e6e2')
   root.style.setProperty('--lightboxCreditColor', '#6b7280')
+  root.style.setProperty('--lightboxButtonColor', '#f5f5f0')
   root.style.setProperty('--subtitleColor', '#f5f5f0')
   root.style.setProperty('--noMatchesColor', 'var(--titleColor)') // This suits the background of older definitions
 
@@ -656,6 +712,7 @@ function showMediaInLightbox (media, details = {}) {
 
   // If the last media is still fading out, don't let it hide this one
   clearTimeout(lightboxTimer)
+  clearTimeout(changeTimer)
   clearTimeout(fadeTimer)
   clearLightbox()
 
@@ -726,6 +783,7 @@ function fadeInLightbox () {
   fadeTimer = null
 
   const lightbox = document.getElementById('mediaLightbox')
+  lightbox.classList.remove('changing')
   lightbox.getBoundingClientRect() // Makes the browser apply the display mode first. Otherwise, it skips the fade.
   lightbox.style.opacity = 1
 }
@@ -832,6 +890,7 @@ function clearLightbox () {
   tapCount = 0
   gesture = null
   mouseDrag = null
+  cancelSwipe()
   for (const id of ['mediaLightboxImage', 'mediaLightboxVideo']) {
     const el = document.getElementById(id)
     el.classList.remove('smooth-zoom')
@@ -1007,7 +1066,9 @@ function readFingers (event) {
   // Return the point between the (first two) fingers on the media, relative to the center of the container, and the
   // distance between them. With one finger, the distance is 0.
 
-  const fingers = Array.from(event.touches).filter((touch) => zoomContainer.contains(touch.target)).slice(0, 2)
+  const fingers = Array.from(event.touches)
+    .filter((touch) => gestureAreas.some((area) => area.contains(touch.target)))
+    .slice(0, 2)
   if (fingers.length === 0) return null
 
   const first = fingers[0]
@@ -1016,6 +1077,7 @@ function readFingers (event) {
   return {
     x: (first.clientX + last.clientX) / 2 - rect.left - rect.width / 2,
     y: (first.clientY + last.clientY) / 2 - rect.top - rect.height / 2,
+    clientY: first.clientY,
     distance: Math.hypot(first.clientX - last.clientX, first.clientY - last.clientY)
   }
 }
@@ -1026,12 +1088,89 @@ function changeFingers (event) {
   resetActivityTimer()
   gesture = null
 
+  // Only a single finger can swipe, including after one of two fingers is lifted
+  if (event.type === 'touchstart') canSwipe = event.touches.length === 1
+  if (event.type === 'touchcancel' || !canSwipe) cancelSwipe()
+
   if (readFingers(event)) {
     stopZoomAnimation()
     return
   }
 
-  settleZoom()
+  finishSwipe()
+}
+
+function shouldSwipe (view) {
+  // Return whether dragging the media should swipe it instead of moving around the media
+
+  return view.scale === 1 && openItem !== null
+}
+
+function moveSwipe (drag, to) {
+  // Move the media sideways or the whole lightbox down with the finger or mouse. `drag` holds where it started and
+  // the view at that time.
+
+  const x = to.x - drag.start.x
+  const y = to.clientY - drag.start.clientY // to.y is relative to the media, which moves along when swiping down
+  if (!drag.axis) {
+    if (Math.hypot(x, y) < 10) return
+    drag.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y'
+  }
+
+  if (drag.axis === 'y') {
+    swipe = { axis: 'y', distance: Math.max(y, 0) }
+    slideLightbox(swipe.distance, true)
+    return
+  }
+
+  swipe = { axis: 'x', distance: x }
+  const leadsSomewhere = getAdjacentItem(getSwipeDirection(x)) !== null
+  setZoom({ scale: 1, x: drag.view.x + (leadsSomewhere ? x : x / 4), y: 0 })
+}
+
+function slideLightbox (distance, dragging = false) {
+  // Move the contents of the lightbox down by the given number of pixels: right away when dragging, otherwise smoothly
+
+  const pane = document.getElementById('lightboxPane')
+  pane.classList.toggle('dragging', dragging)
+  pane.style.transform = distance > 0 ? `translateY(${distance}px)` : ''
+}
+
+function getSwipeDirection (distance) {
+  // Return whether swiping sideways by this distance leads to the next item (1) or the previous one (-1)
+
+  const isRTL = document.documentElement.dir === 'rtl'
+  return (distance < 0) === isRTL ? -1 : 1
+}
+
+function cancelSwipe () {
+  swipe = null
+  slideLightbox(0)
+}
+
+function finishSwipe () {
+  // If the media was swiped far enough, change to another item or close the lightbox. Otherwise, let it settle.
+
+  const { axis, distance } = swipe ?? {}
+  swipe = null
+
+  const size = axis === 'y' ? zoomContainer.clientHeight : zoomContainer.clientWidth
+  const isFarEnough = Math.abs(distance) > Math.min(size * 0.15, 100)
+
+  if (axis === 'y' && isFarEnough) {
+    hideMediaLightBox()
+    slideLightbox(distance + size / 2) // Keep going down while it fades out
+    return
+  }
+  slideLightbox(0)
+
+  const direction = getSwipeDirection(distance)
+  if (axis === 'x' && isFarEnough && getAdjacentItem(direction)) {
+    animateZoom({ scale: 1, x: Math.sign(distance) * size / 2, y: 0 }) // Keep going the same way while it fades out
+    changeItem(direction)
+  } else {
+    settleZoom()
+  }
 }
 
 function resizeZoom () {
@@ -1070,11 +1209,15 @@ function moveFingers (event) {
 
   if (!gesture) {
     // Measure from the first movement, not the touch, since fingers shift as they land on the screen
-    gesture = { fingers, view: zoomState }
+    gesture = { start: fingers, view: zoomState }
     return
   }
 
-  const start = gesture.fingers
+  const start = gesture.start
+  if (canSwipe && shouldSwipe(gesture.view)) {
+    moveSwipe(gesture, fingers)
+    return
+  }
   const factor = start.distance > 0 ? fingers.distance / start.distance : 1
   dragZoom(gesture.view, start, fingers, factor)
 }
@@ -1090,7 +1233,11 @@ function readMouse (event) {
   // Return the position of the mouse relative to the center of the container
 
   const rect = zoomContainer.getBoundingClientRect()
-  return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 }
+  return {
+    x: event.clientX - rect.left - rect.width / 2,
+    y: event.clientY - rect.top - rect.height / 2,
+    clientY: event.clientY
+  }
 }
 
 function turnWheel (event) {
@@ -1123,7 +1270,12 @@ function moveMouse (event) {
   const mouse = readMouse(event)
   // Hands shift a little while clicking
   if (Math.hypot(mouse.x - mouseDrag.start.x, mouse.y - mouseDrag.start.y) > 5) mouseDrag.moved = true
-  if (mouseDrag.moved) dragZoom(mouseDrag.view, mouseDrag.start, mouse, 1)
+  if (!mouseDrag.moved) return
+  if (shouldSwipe(mouseDrag.view)) {
+    moveSwipe(mouseDrag, mouse)
+  } else {
+    dragZoom(mouseDrag.view, mouseDrag.start, mouse, 1)
+  }
 }
 
 function releaseMouse () {
@@ -1133,7 +1285,7 @@ function releaseMouse () {
   ignoreClick = mouseDrag.moved
   setTimeout(() => { ignoreClick = false }, 0)
   mouseDrag = null
-  settleZoom()
+  finishSwipe()
 }
 
 function updateIndicatorAspectRatio (mediaEl) {
@@ -1188,6 +1340,11 @@ let zoomAnimationTimer
 let wheelTimer
 let mouseDrag = null // Where the mouse and the media were when the mouse button was pressed
 let ignoreClick = false
+let canSwipe = false
+let swipe = null // The axis and distance (in pixels) of the current swipe
+
+let openItem = null // The uuid of the item in the lightbox
+let changeTimer
 
 let lightboxTimer
 let fadeTimer = null // Set while the lightbox is waiting to fade in
@@ -1202,6 +1359,12 @@ document.getElementById('previousPageButton').addEventListener('click', () => {
 })
 document.getElementById('nextPageButton').addEventListener('click', () => {
   changePage('forward')
+})
+document.getElementById('previousItemButton').addEventListener('click', () => {
+  if (!ignoreClick) changeItem(-1)
+})
+document.getElementById('nextItemButton').addEventListener('click', () => {
+  if (!ignoreClick) changeItem(1)
 })
 exCommon.trackInteractions()
 document.body.addEventListener('click', resetActivityTimer)
@@ -1247,6 +1410,8 @@ document.getElementById('mediaLightboxImage').addEventListener('error', () => {
 })
 
 const zoomContainer = document.getElementById('zoomContainer')
+// The buttons float over the media, so gestures can start on them too
+const gestureAreas = [zoomContainer, ...document.querySelectorAll('.lightboxButton')]
 
 zoomContainer.addEventListener('click', (e) => {
   resetActivityTimer()
@@ -1269,11 +1434,14 @@ zoomContainer.addEventListener('click', (e) => {
   }
 })
 
-for (const type of ['touchstart', 'touchend', 'touchcancel']) {
-  zoomContainer.addEventListener(type, changeFingers)
+for (const area of gestureAreas) {
+  for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+    area.addEventListener(type, changeFingers)
+  }
+  area.addEventListener('touchmove', moveFingers, { passive: false })
+  area.addEventListener('wheel', turnWheel, { passive: false })
+  area.addEventListener('mousedown', pressMouse)
 }
-
-zoomContainer.addEventListener('touchmove', moveFingers, { passive: false })
 
 new ResizeObserver(resizeZoom).observe(zoomContainer)
 window.addEventListener('resize', () => {
@@ -1281,8 +1449,6 @@ window.addEventListener('resize', () => {
   fitCardTitles()
 })
 
-zoomContainer.addEventListener('wheel', turnWheel, { passive: false })
-zoomContainer.addEventListener('mousedown', pressMouse)
 window.addEventListener('mousemove', moveMouse)
 window.addEventListener('mouseup', releaseMouse)
 

@@ -6,6 +6,26 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: moving between items in the lightbox
+_2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
+
+**New**
+- The lightbox has buttons for the previous and next items. They float on the left and right sides of the image or video.
+- Swiping the image or video sideways also moves between items.
+- Swiping the image or video down closes the lightbox.
+- On the setup page, the Appearance section has an option to hide the buttons (Lightbox layout > Show buttons) and a color for their arrows.
+
+**Good to know**
+- Existing exhibits get the buttons too, unless they're turned off. The size of the image and text doesn't change.
+- While the image or video is zoomed in, dragging moves around it instead of swiping.
+- Only items that match the filters are included, and the grid moves to the page of the item that was open last.
+- The _Loop results_ option also applies here. When it's off, the previous button doesn't show on the first item, or the next button on the last.
+- Tapping the image or text still closes the lightbox.
+
+**Technical**
+- New style properties: `lightbox_buttons` (true or false) under `layout`, and `lightboxButtonColor` under `color`. Definitions without them show the buttons with off-white arrows.
+- Tests: `apps/tests/unit/media_browser_navigation_test.py` and an addition to `media_browser_setup_test.py`
+
 ### Media Browser: items and columns on the setup page
 _2027-01-01. Checked with automated tests only._
 

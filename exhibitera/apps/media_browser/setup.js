@@ -363,9 +363,10 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('itemsPerPageInput').value = 6
   document.getElementById('numColsSelect').value = 3
   document.getElementById('imageShapeSelect').value = 'original'
+  document.getElementById('lightboxButtonsCheckbox').checked = true
 
   // Reset style options
-  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor', 'noMatchesColor']
+  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor', 'noMatchesColor', 'lightboxButtonColor']
   colorInputs.forEach((input) => {
     const el = document.getElementById('colorPicker_' + input)
     el.value = el.getAttribute('data-default')
@@ -430,6 +431,7 @@ function editDefinition (uuid = '') {
   exSetup.createAdvancedSlider(document.getElementById('cornerRadiusSlider'), def?.style?.layout?.corner_radius)
   document.getElementById('imageShapeSelect').value = def?.style?.layout?.thumbnail_shape ?? 'original'
 
+  document.getElementById('lightboxButtonsCheckbox').checked = def?.style?.layout?.lightbox_buttons ?? true
   exSetup.createAdvancedSlider(document.getElementById('lightboxTitleHeightSlider'), def?.style?.layout?.lightbox_title_height)
   exSetup.createAdvancedSlider(document.getElementById('lightboxCaptionHeightSlider'), def?.style?.layout?.lightbox_caption_height)
   exSetup.createAdvancedSlider(document.getElementById('lightboxCreditHeightSlider'), def?.style?.layout?.lightbox_credit_height)
@@ -1552,6 +1554,11 @@ document.getElementById('imageShapeSelect').addEventListener('change', (event) =
   exSetup.previewDefinition(true)
 })
 
+document.getElementById('lightboxButtonsCheckbox').addEventListener('change', (event) => {
+  exSetup.updateWorkingDefinition(['style', 'layout', 'lightbox_buttons'], event.target.checked)
+  exSetup.previewDefinition(true)
+})
+
 Array.from(document.querySelectorAll('.lightbox-slider')).forEach((el) => {
   el.addEventListener('input', () => {
     // Calculate the amount of space left for the lightbox image based on the values
@@ -1604,6 +1611,7 @@ exSetup.configure({
         filterLabelColor: '#0f1419',
         filterTextColor: '#0f1419',
         lightboxBackgroundColor: '#0f1419f9',
+        lightboxButtonColor: '#f5f5f0',
         lightboxCaptionColor: '#e6e6e2',
         lightboxCreditColor: '#6b7280',
         lightboxTitleColor: '#f5f5f0',
