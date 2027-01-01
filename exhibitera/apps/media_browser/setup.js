@@ -164,27 +164,27 @@ async function wizardCreateDefinition () {
   }
 
   if (orientation === 'horizontal' && density === 2) {
-    layoutDef.imageHeight = 70
+    layoutDef.image_height = 70
     layoutDef.num_columns = 2
     layoutDef.title_height = 40
   } else if (orientation === 'vertical' && density === 2) {
-    layoutDef.imageHeight = 80
+    layoutDef.image_height = 80
     layoutDef.num_columns = 1
     layoutDef.title_height = 70
   } else if (orientation === 'horizontal' && density === 6) {
-    layoutDef.imageHeight = 75
+    layoutDef.image_height = 75
     layoutDef.num_columns = 3
     layoutDef.title_height = 100
   } else if (orientation === 'vertical' && density === 6) {
-    layoutDef.imageHeight = 65
+    layoutDef.image_height = 65
     layoutDef.num_columns = 2
     layoutDef.title_height = 70
   } else if (orientation === 'horizontal' && density === 8) {
-    layoutDef.imageHeight = 65
+    layoutDef.image_height = 65
     layoutDef.num_columns = 4
     layoutDef.title_height = 65
   } else if (orientation === 'vertical' && density === 8) {
-    layoutDef.imageHeight = 70
+    layoutDef.image_height = 70
     layoutDef.num_columns = 2
     layoutDef.title_height = 85
   }
@@ -423,8 +423,8 @@ function editDefinition (uuid = '') {
   document.getElementById('loopResultsCheckbox').checked = def?.behavior?.loop_results ?? true
 
   // Set the layout options
-  document.getElementById('itemsPerPageInput').value = def?.style?.layout?.items_per_page ?? 12
-  document.getElementById('numColsSelect').value = def?.style?.layout?.num_columns ?? 6
+  document.getElementById('itemsPerPageInput').value = def?.style?.layout?.items_per_page ?? 6
+  document.getElementById('numColsSelect').value = def?.style?.layout?.num_columns ?? 3
   exSetup.createAdvancedSlider(document.getElementById('imageHeightSlider'), def?.style?.layout?.image_height)
   exSetup.createAdvancedSlider(document.getElementById('titleHeightSlider'), def?.style?.layout?.title_height)
   exSetup.createAdvancedSlider(document.getElementById('cornerRadiusSlider'), def?.style?.layout?.corner_radius)

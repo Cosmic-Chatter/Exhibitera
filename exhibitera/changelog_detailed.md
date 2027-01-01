@@ -6,6 +6,30 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: items and columns on the setup page
+_2027-01-01. Checked with automated tests only._
+
+**Fixed**
+- If the layout was never changed, the setup page showed 12 items per page and 6 columns, but the app used 6 and 3. The setup page now shows 6 and 3. Exhibits look the same as before.
+
+**Technical**
+- Tests: additions to `apps/tests/unit/media_browser_setup_test.py`
+
+### Media Browser: image height in the setup wizard
+_2027-01-01. Checked with automated tests only._
+
+**Fixed**
+- The setup wizard chose an image height to suit the layout, but the app ignored it and used 70%. New exhibits made with the wizard now use the height it chooses:
+  - Horizontal: 70% for 2 items, 75% for 6, and 65% for 8
+  - Vertical: 80% for 2 items, 65% for 6, and 70% for 8
+
+**Good to know**
+- Existing exhibits stay the same.
+
+**Technical**
+- The wizard saved `imageHeight` instead of `image_height`. Older definitions may still contain `imageHeight`, which nothing uses.
+- Tests: additions to `apps/tests/unit/media_browser_setup_test.py`
+
 ### Media Browser: page arrows
 _2026-12-30. Tested in Microsoft Edge on a Mac. Not yet tried on a real exhibit._
 

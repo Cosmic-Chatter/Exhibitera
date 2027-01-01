@@ -210,3 +210,54 @@ def test_subtitle_style_starts_at_the_defaults():
     """)
 
     assert result == {"errors": [], "color": "#f5f5f0", "size": "0", "fonts": 1}
+
+
+@pytest.mark.parametrize("orientation, items, layout", [
+    ("horizontal", 2, {"image_height": 70, "num_columns": 2, "title_height": 40}),
+    ("horizontal", 6, {"image_height": 75, "num_columns": 3, "title_height": 100}),
+    ("horizontal", 8, {"image_height": 65, "num_columns": 4, "title_height": 65}),
+    ("vertical", 2, {"image_height": 80, "num_columns": 1, "title_height": 70}),
+    ("vertical", 6, {"image_height": 65, "num_columns": 2, "title_height": 70}),
+    ("vertical", 8, {"image_height": 70, "num_columns": 2, "title_height": 85})])
+def test_the_wizard_sets_the_layout(orientation, items, layout):
+    result = run_setup(f"""
+        // Keep what the wizard saves, and give it back when the page asks for the definitions
+        let saved
+        const respond = globalThis.server
+        globalThis.server = (method, url, body) => {{
+          const sent = typeof body === 'string' ? JSON.parse(body) : body
+          if (sent?.definition && !sent.definition.uuid.startsWith('__preview')) saved = sent.definition
+          const path = new URL(url).pathname
+          if (saved && path.startsWith('/internal/definitions/app/')) {{
+            return {{ body: {{ success: true, definitions: {{ [saved.uuid]: saved }} }} }}
+          }}
+          return respond(method, url, body)
+        }}
+        byID('wizardDefinitionNameInput').value = 'New'
+        byID('wizardMediaImportOptionsSingle').checked = true
+        byID('wizardOrientationSelect').value = '{orientation}'
+        byID('wizardDensitySelect').value = '{items}'
+        window.document.querySelector('.wizard-forward[data-current-page="ColorMode"]').click()
+        await browser.wait(500)
+        extra.layout = saved?.style?.layout
+        extra.slider = byID('imageHeightSlider').querySelector('input').value
+    """)
+
+    shared = {"corner_radius": 10, "items_per_page": items, "thumbnail_shape": "square"}
+    assert result == {"errors": [], "layout": layout | shared, "slider": str(layout["image_height"])}
+
+
+@pytest.mark.parametrize("layout, expected", [
+    ({}, ["6", "3"]), ({"items_per_page": 8, "num_columns": 4}, ["8", "4"])])
+def test_the_setup_page_shows_the_layout_that_the_app_uses(layout, expected):
+    setup = run_setup("extra.shown = [byID('itemsPerPageInput').value, byID('numColsSelect').value]",
+                      style={"layout": layout})
+    assert setup == {"errors": [], "shown": expected}
+
+    # The app fits this many rows on the screen
+    app = run_app({"layout": layout}, """
+        const row = window.document.getElementById('resultsRow')
+        extra.columns = row.className.match(/row-cols-(\\d)/)[1]
+        extra.rows = Math.round(0.975 * window.innerHeight / parseFloat(row.style.getPropertyValue('--card-height')))
+    """)
+    assert app == {"errors": [], "columns": expected[1], "rows": int(expected[0]) // int(expected[1])}
