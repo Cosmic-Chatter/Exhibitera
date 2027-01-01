@@ -264,10 +264,12 @@ def test_the_setup_page_shows_the_layout_that_the_app_uses(layout, expected):
 
 
 @pytest.mark.parametrize("style, expected", [
-    ({}, [True, "#f5f5f0"]),
-    ({"color": {"lightboxButtonColor": "#ffcc00"}, "layout": {"lightbox_buttons": False}}, [False, "#ffcc00"])])
+    ({}, [True, "#f5f5f0", "#00000073"]),
+    ({"color": {"lightboxButtonColor": "#ffcc00", "lightboxButtonBackgroundColor": "#123456"},
+      "layout": {"lightbox_buttons": False}}, [False, "#ffcc00", "#123456"])])
 def test_the_lightbox_button_options(style, expected):
     result = run_setup("""
-        extra.shown = [byID('lightboxButtonsCheckbox').checked, byID('colorPicker_lightboxButtonColor').value]
+        extra.shown = [byID('lightboxButtonsCheckbox').checked, byID('colorPicker_lightboxButtonColor').value,
+                       byID('colorPicker_lightboxButtonBackgroundColor').value]
     """, style=style)
     assert result == {"errors": [], "shown": expected}

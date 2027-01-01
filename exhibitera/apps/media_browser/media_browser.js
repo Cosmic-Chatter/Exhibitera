@@ -507,6 +507,7 @@ function loadDefinition (def) {
   root.style.setProperty('--lightboxCaptionColor', '#e6e6e2')
   root.style.setProperty('--lightboxCreditColor', '#6b7280')
   root.style.setProperty('--lightboxButtonColor', '#f5f5f0')
+  root.style.setProperty('--lightboxButtonBackgroundColor', '#00000073')
   root.style.setProperty('--subtitleColor', '#f5f5f0')
   root.style.setProperty('--noMatchesColor', 'var(--titleColor)') // This suits the background of older definitions
 

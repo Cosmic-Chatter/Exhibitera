@@ -10,6 +10,7 @@
     --lightboxCaptionColor: #e6e6e2;
     --lightboxCreditColor: #6b7280;
     --lightboxButtonColor: #f5f5f0;
+    --lightboxButtonBackgroundColor: #00000073;
     --lightbox-image-height: 0.7;
     --subtitleColor: #f5f5f0;
     --noMatchesColor: var(--titleColor);
@@ -121,16 +122,37 @@ body {
     visibility: hidden;
     pointer-events: none; /* It's still visible while it fades out */
 }
-.pageButton {
-    transition: opacity 400ms, visibility 400ms;
-    font-size: 5vw;
-    background-color: RGBA(97,92,92,0.5)!important;
-    outline: none;
-    width: 100%;
+:root {
+    /* The columns beside the results: col-2, or col-lg-1 on wider screens */
+    --arrow-column-width: calc(100vw / 6);
+    /* On a vertical screen, the column can be too narrow for the full size */
+    --arrow-size: min(max(5vmax, 44px), var(--arrow-column-width) - 0.5rem);
+}
+@media (min-width: 992px) {
+    :root {
+        --arrow-column-width: calc(100vw / 12);
+    }
+}
+.pageButton, .lightboxButton {
+    width: var(--arrow-size);
     aspect-ratio: 1;
     padding: 0;
-    line-height: 100%;
-    cursor: none!important;
+    font-size: max(2.5vmax, 22px);
+    color: var(--lightboxButtonColor);
+    background-color: var(--lightboxButtonBackgroundColor);
+    border: none;
+    border-radius: 50%;
+    outline: none;
+    transition: opacity 400ms, visibility 400ms;
+    -webkit-tap-highlight-color: transparent;
+    cursor: none;
+}
+.pageButton {
+    margin-inline: -0.5rem; /* Let it use some of the column's padding */
+}
+.pageButton:active, .lightboxButton:active {
+    /* Darken the background, whatever its color is */
+    background-image: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4));
 }
 .resultCard {
     height: 100%;
@@ -233,32 +255,18 @@ body {
     display: none;
 }
 .lightboxButton {
-    /* Center it on the media, which is above the text. The text area also has 1.5rem of padding at the bottom. */
+    /* Use the same place as the page buttons, so they don't seem to move when the lightbox opens. If the media is too
+       short for that, stay just above the text. The text has 1.5rem of padding below it. */
     position: absolute;
-    top: calc((100% - 1.5rem) * var(--lightbox-image-height) / 2);
+    top: min(50%, (100% - 1.5rem) * var(--lightbox-image-height) - var(--arrow-size) / 2);
     translate: 0 -50%;
-    width: max(5vmax, 44px);
-    height: max(5vmax, 44px);
-    padding: 0;
-    font-size: max(2.5vmax, 22px);
-    color: var(--lightboxButtonColor);
-    background-color: rgba(0, 0, 0, 0.45);
-    border: none;
-    border-radius: 50%;
-    outline: none;
-    transition: opacity 400ms, visibility 400ms, background-color 200ms;
     touch-action: none;
-    -webkit-tap-highlight-color: transparent;
-    cursor: none;
-}
-.lightboxButton:active {
-    background-color: rgba(0, 0, 0, 0.75);
 }
 #previousItemButton {
-    inset-inline-start: 1.5vmax;
+    inset-inline-start: calc((var(--arrow-column-width) - var(--arrow-size)) / 2);
 }
 #nextItemButton {
-    inset-inline-end: 1.5vmax;
+    inset-inline-end: calc((var(--arrow-column-width) - var(--arrow-size)) / 2);
 }
 #mediaLightboxCaption {
     font-size: calc(2vmax + var(--Lightbox_caption-font-adjust)*1vmax);
@@ -346,22 +354,10 @@ body {
     line-height: 1;
     -webkit-font-smoothing: antialiased;
 }
-:dir(ltr) #nextPageButton::before {
-    content: '\f138'; /* bi-arrow-right */
-}
-:dir(rtl) #nextPageButton::before {
-    content: '\f12f'; /* bi-arrow-left: flip the arrow when in right-to-left mode */
-}
-:dir(ltr) #previousPageButton::before {
-    content: '\f12f'; /* bi-arrow-left */
-}
-:dir(rtl) #previousPageButton::before {
-    content: '\f138'; /* bi-arrow-right: flip the arrow when in right-to-left mode */
-}
-#previousItemButton:dir(ltr)::before, #nextItemButton:dir(rtl)::before {
+:is(#previousPageButton, #previousItemButton):dir(ltr)::before, :is(#nextPageButton, #nextItemButton):dir(rtl)::before {
     content: '\f284'; /* bi-chevron-left */
 }
-#nextItemButton:dir(ltr)::before, #previousItemButton:dir(rtl)::before {
+:is(#nextPageButton, #nextItemButton):dir(ltr)::before, :is(#previousPageButton, #previousItemButton):dir(rtl)::before {
     content: '\f285'; /* bi-chevron-right */
 }
 #resultsRow {

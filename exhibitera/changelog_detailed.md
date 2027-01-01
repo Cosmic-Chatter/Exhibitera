@@ -6,6 +6,23 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: page arrows
+_2027-01-01. Tested in Microsoft Edge on a Mac. The position was also checked in Safari on a simulated iPad._
+
+**New**
+- On the setup page, the Appearance section has colors for the arrow and background of the previous and next buttons (_Previous/next arrow_ and _Previous/next background_). They apply to the page buttons and the lightbox buttons. The background can be see-through.
+
+**Improved**
+- The buttons for changing the page of results now match the ones in the lightbox: a round, see-through button with a small arrow. Existing exhibits get the new style too.
+
+**Good to know**
+- The page and lightbox buttons are in the same place and have the same size, so they don't seem to move when the lightbox opens. The exception is a lightbox where the image takes up about half of the height or less. There, the buttons move up to stay clear of the text.
+- The buttons are 5% of the screen's longer side, which is smaller than before on most horizontal screens. On a vertical 1080 x 1920 screen, they're slightly larger than before.
+
+**Technical**
+- New style property: `lightboxButtonBackgroundColor` under `color`. Definitions without it use see-through black (`#00000073`).
+- Tests: an addition to `apps/tests/unit/media_browser_setup_test.py`
+
 ### Media Browser: moving between items in the lightbox
 _2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
 
@@ -13,7 +30,7 @@ _2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad
 - The lightbox has buttons for the previous and next items. They float on the left and right sides of the image or video.
 - Swiping the image or video sideways also moves between items.
 - Swiping the image or video down closes the lightbox.
-- On the setup page, the Appearance section has an option to hide the buttons (Lightbox layout > Show buttons) and a color for their arrows.
+- On the setup page, the Appearance section has an option to hide the buttons (Lightbox layout > Show buttons).
 
 **Good to know**
 - Existing exhibits get the buttons too, unless they're turned off. The size of the image and text doesn't change.

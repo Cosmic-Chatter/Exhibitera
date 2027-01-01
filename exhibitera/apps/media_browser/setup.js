@@ -366,7 +366,7 @@ async function clearDefinitionInput (full = true) {
   document.getElementById('lightboxButtonsCheckbox').checked = true
 
   // Reset style options
-  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor', 'noMatchesColor', 'lightboxButtonColor']
+  const colorInputs = ['titleColor', 'filterBackgroundColor', 'filterLabelColor', 'filterTextColor', 'subtitleColor', 'noMatchesColor', 'lightboxButtonColor', 'lightboxButtonBackgroundColor']
   colorInputs.forEach((input) => {
     const el = document.getElementById('colorPicker_' + input)
     el.value = el.getAttribute('data-default')
@@ -1611,6 +1611,7 @@ exSetup.configure({
         filterLabelColor: '#0f1419',
         filterTextColor: '#0f1419',
         lightboxBackgroundColor: '#0f1419f9',
+        lightboxButtonBackgroundColor: '#00000073',
         lightboxButtonColor: '#f5f5f0',
         lightboxCaptionColor: '#e6e6e2',
         lightboxCreditColor: '#6b7280',
