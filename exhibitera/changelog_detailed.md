@@ -6,6 +6,34 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: several values per filter
+
+_2027-01-01. Tested in Microsoft Edge and in Safari on a simulated iPad. Not tested on a real iPad._
+
+**New**
+
+- An item can have several values for the same filter, such as a photo with two artists. Guests find it under each of them, and each value is its own choice in the filter menu.
+- On the setup page, each value is shown as a tag. Add one by choosing a suggestion, pressing Enter, or leaving the field. Press a tag to edit it, or its ✕ to remove it. Backspace in the empty field removes the tag before it.
+- Suggestions leave out the values that the item already has.
+
+**Fixed**
+
+- The list of suggestions could be partly covered by the keyboard on an iPad, or cover the field itself.
+
+**Good to know**
+
+- Existing definitions work as they are. Items with one value are still saved in the same way as before.
+- Exhibitera 6.1 doesn't support several values. It shows them as one combined choice, such as "Claude Monet,Mary Cassatt", that finds nothing. Items with one value work as usual.
+- Commas don't separate values, since they can be part of one ("Paris, France").
+- Guests still choose one value per filter.
+- The preview refreshes after leaving the field, rather than after each value.
+
+**Technical**
+
+- `filter_data[filterUUID].value` is a list of strings for items with several values, and a string for one or none. `filter_values.js` reads and writes both.
+- The field is in `tag_field.js`, together with the menu of suggestions, which was in `setup.js`.
+- Safari on iPad loses text that is typed while the preview loads, so the preview waits until the field is left.
+
 ### Media Browser: suggested filter values
 _2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
 

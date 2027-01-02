@@ -18,3 +18,44 @@
     max-height: 35vh;
     overflow-y: auto;
 }
+/* A text field that holds several values, as tags */
+.tag-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    cursor: text;
+}
+.tag-field:focus-within {
+    /* The same as Bootstrap's .form-control */
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25);
+}
+.tag-field input {
+    flex: 1 1 7rem;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: none;
+    outline: none;
+}
+.tag-field .tag {
+    display: flex;
+    max-width: 100%;
+    padding: 0;
+    font-size: 0.875rem;
+    font-weight: normal;
+}
+.tag-field .tag button {
+    padding: 0.2rem 0.5rem;
+    color: inherit;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: none;
+    border: none;
+}
+.tag-field .tag button:last-child {
+    padding-inline-start: 0.25rem;
+}

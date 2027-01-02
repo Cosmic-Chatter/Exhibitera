@@ -7,10 +7,9 @@
 ### Media Browser
 - Support for ultra-high-resolution images with no loss in performance. 
 - Zoom in incredibly far if the image has the resolution to support it.
-- Using pinch-to-zoom now zooms to the location of the pinch.
 - Add subtitles to videos.
-- Use gestures to swipe between pages of items.
-- Use gestures to swipe between items from the lightbox.
+- Use gestures to swipe between pages of items or between items in the lightbox.
+- Add multiple values for the same filter to an item (such as two artists for a work of art).
 - Show a message if your filters result in zero matches.
 
 # **Exhibitera 6.1**

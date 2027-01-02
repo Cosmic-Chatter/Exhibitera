@@ -275,94 +275,129 @@ def test_the_lightbox_button_options(style, expected):
     assert result == {"errors": [], "shown": expected}
 
 
-def test_filter_values_used_by_other_items_are_suggested():
-    def item(uuid: str, **values) -> dict:
-        return {"uuid": uuid, "filename": f"{uuid}.jpg",
-                "filter_data": {name: {"uuid": name, "value": value} for name, value in values.items()}}
+def run_filters(script: str, *values, used: tuple = ("Claude Monet", "Mary Cassatt", "Monet")) -> dict:
+    """Open an item that has these values for a filter on the setup page, and run script.
 
-    filters = {name: {"uuid": name, "display_name": name} for name in ["artist", "year"]}
-    result = run_setup("""
-        const field = (index) => window.document.querySelectorAll('#editPaneContent input.form-control')[index]
-        const send = (type, values = {}) => {
-          field(0).dispatchEvent(Object.assign(new window.Event(type, { cancelable: true }), values))
-        }
-        const suggested = (index = 0) => {
-          const menu = field(index).nextElementSibling
-          return menu?.classList.contains('show') ? [...menu.children].map((option) => option.textContent) : null
-        }
-        const look = (uuid) => {
-          select(uuid)
-          return [0, 1].map((index) => {
-            field(index).dispatchEvent(new window.Event('focus'))
-            const values = suggested(index)
-            field(index).dispatchEvent(new window.Event('blur'))
-            return values
-          })
-        }
-        const type = (text) => { field(0).value = text; send('input'); return suggested() }
-        extra.before = [look('i1'), look('i4')]
-        extra.closed = suggested()
-        field(0).focus()
-        extra.typed = [type('V'), type('mon'), type('Kahlo')]
+    Other items have the values in used.
+    """
 
-        // Choose with the mouse
-        send('click')
-        field(0).nextElementSibling.children[1].click()
-        extra.clicked = [field(0).value, suggested()]
-        // Choose with the keyboard
-        send('click')
-        send('keydown', { key: 'ArrowDown' })
-        send('keydown', { key: 'Enter' })
-        extra.keyboard = [field(0).value, suggested()]
-        // Any other text is fine too
-        type('Kahlo')
-        send('change')
-        extra.after = look('i1')
-    """, content={"i1": item("i1", artist="Monet"), "i2": item("i2", artist="van Gogh", year=1889),
-                  "i3": item("i3", artist=" van Gogh ", year=""), "i4": {"uuid": "i4", "filename": "", "filter_data": {}}},
-        content_order=["i1", "i2", "i3", "i4"],
-        languages={"en": {"code": "en", "display_name": "English", "content": {}, "filters": filters,
-                          "filter_order": ["artist", "year"]}})
-    assert result == {"errors": [], "before": [[["van Gogh"], ["1889"]], [["Monet", "van Gogh"], ["1889"]]],
-                      "closed": None, "typed": [["van Gogh"], ["Monet"], None], "clicked": ["van Gogh", None],
-                      "keyboard": ["Monet", None], "after": [["Kahlo", "van Gogh"], ["1889"]]}
-
-
-def test_a_filter_without_values_has_no_suggestions():
-    result = run_setup("""
-        select('i1')
-        const field = window.document.querySelector('#editPaneContent input.form-control')
-        field.dispatchEvent(new window.Event('focus'))
-        extra.menus = window.document.querySelectorAll('#editPaneContent .dropdown-menu').length
-    """, languages={"en": {"code": "en", "display_name": "English", "content": {}, "filter_order": ["artist"],
-                             "filters": {"artist": {"uuid": "artist", "display_name": "Artist"}}}})
-    assert result == {"errors": [], "menus": 0}
-
-
-@pytest.mark.parametrize("value, script, expected", [
-    ("", "click()", "Claude Monet"), ("", "type('m')", "Claude Monet"), ("", "type('mary')", "Mary Cassatt"),
-    ("", "click(); press('ArrowDown'); press('ArrowDown')", "Mary Cassatt"),
-    ("", "", ""),  # Only passing the field
-    ("Kahlo", "click()", "Kahlo"),
-    ("Kahlo", "type('')", ""),
-    ("", "type('Monet')", "Monet"),  # Another item has this value, even though a longer one comes first
-    ("", "type('m'); press('Enter')", "m"), ("", "type('m'); press('Escape')", "m")])
-def test_tab_fills_in_the_first_suggestion(value, script, expected):
-    values = [value, "Claude Monet", "Mary Cassatt", "Monet"]
-    result = run_setup(f"""
+    everything = [list(values) if len(values) > 1 else "".join(values), *used]
+    return run_setup(f"""
+        const input = () => window.document.querySelector('#editPaneContent .tag-field input')
+        const tags = () => [...window.document.querySelectorAll('#editPaneContent .tag')]
+        const names = () => tags().map((tag) => tag.children[0].textContent)
+        const suggested = () => {{
+          const menu = input().nextElementSibling
+          return menu.classList.contains('show') ? [...menu.children].map((option) => option.textContent) : null
+        }}
+        const send = (type, values = {{}}) => {{
+          input().dispatchEvent(Object.assign(new window.Event(type, {{ cancelable: true }}), values))
+        }}
+        const press = (key) => {{
+          send('keydown', {{ key }})
+          if (key === 'Tab') input().blur()
+        }}
+        const click = () => input().click()
+        const type = (text) => {{ input().value = text; send('input'); return suggested() }}
+        // Opening another item and coming back shows what was saved
+        const reopen = () => {{ select('i1'); select('i0'); return names() }}
         select('i0')
-        const field = window.document.querySelector('#editPaneContent input.form-control')
-        const press = (key) => field.dispatchEvent(Object.assign(new window.Event('keydown'), {{ key }}))
-        const click = () => field.click()
-        const type = (text) => {{ field.value = text; field.dispatchEvent(new window.Event('input')) }}
-        field.focus()
+        input().focus()
         {script}
-        press('Tab')
-        extra.value = field.value
+        extra.saved ??= reopen()
     """, content={f"i{n}": {"uuid": f"i{n}", "filename": "fossil.jpg",
-                            "filter_data": {"artist": {"uuid": "artist", "value": text}}}
-                  for n, text in enumerate(values)},
-        content_order=["i0", "i1", "i2", "i3"],
+                            "filter_data": {"artist": {"uuid": "artist", "value": value}}}
+                  for n, value in enumerate(everything)},
+        content_order=[f"i{n}" for n in range(len(everything))],
         languages={"en": {"code": "en", "display_name": "English", "content": {}, "filter_order": ["artist"],
                           "filters": {"artist": {"uuid": "artist", "display_name": "Artist"}}}})
-    assert result == {"errors": [], "value": expected}
+
+
+def test_values_of_other_items_are_suggested():
+    result = run_filters("""
+        extra.all = suggested()
+        extra.typed = [type('C'), type('mon'), type('Kahlo')]
+        type('')
+        input().nextElementSibling.children[1].click()
+        extra.chosen = [names(), suggested()]
+        click()
+        extra.rest = suggested() // Without the ones this item already has
+        press('ArrowDown')
+        press('ArrowDown')
+        press('Enter')
+    """, used=("van Gogh", " van Gogh ", ["Monet", "Cassatt"], "", 1889))
+    assert result == {"errors": [], "all": ["1889", "Cassatt", "Monet", "van Gogh"],
+                      "typed": [["Cassatt"], ["Monet"], None], "chosen": [["Cassatt"], None],
+                      "rest": ["1889", "Monet", "van Gogh"], "saved": ["Cassatt", "Monet"]}
+
+
+@pytest.mark.parametrize("values, script, expected", [
+    ([], "", []),
+    (["Degas"], "", ["Degas"]),
+    (["Degas", "Kahlo"], "", ["Degas", "Kahlo"]),
+    ([], "type('Degas'); press('Enter'); type(' Kahlo '); press('Enter')", ["Degas", "Kahlo"]),
+    (["Degas"], "type('Kahlo'); input().blur()", ["Degas", "Kahlo"]),
+    (["Degas"], "type('Kahlo'); send('change'); extra.saved = reopen()", ["Degas", "Kahlo"]),  # Ctrl+S sends this
+    (["Degas"], "type('Degas'); press('Enter')", ["Degas"]),  # It already has this one
+    ([], "type('Paris, France'); press('Enter')", ["Paris, France"]),
+    (["Degas", "Kahlo"], "tags()[0].children[1].click()", ["Kahlo"]),
+    (["Degas"], "tags()[0].children[1].click()", []),
+    (["Degas", "Kahlo"], "press('Backspace')", ["Degas"]),
+    (["Degas", "Kahlo"], "type('x'); press('Backspace')", ["Degas", "Kahlo", "x"]),
+    # Edit a tag
+    (["Degas", "Kahlo"], "tags()[0].children[0].click(); type('Edgar ' + input().value); press('Enter')",
+     ["Edgar Degas", "Kahlo"]),
+    (["Degas", "Kahlo"], "tags()[0].children[0].click()", ["Degas", "Kahlo"]),
+    (["Degas", "Kahlo"], "tags()[0].children[0].click(); type('')", ["Kahlo"]),
+    (["Degas", "Kahlo"], "type('Goya'); tags()[1].children[0].click(); tags()[0].children[1].click()",
+     ["Kahlo", "Goya"])])
+def test_an_item_can_have_several_values(values, script, expected):
+    result = run_filters(script + "; input().blur()", *values)
+    assert result == {"errors": [], "saved": expected}
+
+
+def test_the_preview_waits_until_the_field_is_left():
+    # Safari on iPad loses text that is typed while the preview loads
+    result = run_filters("""
+        const count = async () => {
+          await browser.wait(50)
+          return browser.requests.filter((request) => JSON.stringify(request).includes('/definitions/write')).length
+        }
+        const start = await count()
+        type('Kahlo')
+        press('Enter')
+        extra.typing = await count() - start
+        input().blur()
+        extra.left = await count() - start
+        tags()[0].children[1].click()
+        extra.removed = await count() - start
+        input().focus()
+        input().blur()
+        extra.unchanged = await count() - start
+    """, "Degas")
+    assert result == {"errors": [], "typing": 0, "left": 1, "removed": 2, "unchanged": 2, "saved": ["Kahlo"]}
+
+
+@pytest.mark.parametrize("values, expected", [([], ""), (["A"], "A"), (["A", "B"], ["A", "B"])])
+def test_only_several_values_are_saved_as_a_list(values, expected):
+    # Exhibitera 6.1 can only read a single value
+    result = page_scripts.run(f"""
+        const {{ packFilterValues }} = await import({page_scripts.module_url("apps/media_browser/filter_values.js")})
+        report(packFilterValues({json.dumps(values)}))
+    """)
+    assert result == expected
+
+
+@pytest.mark.parametrize("values, script, expected", [
+    ([], "click()", ["Claude Monet"]), ([], "type('m')", ["Claude Monet"]), ([], "type('mary')", ["Mary Cassatt"]),
+    ([], "click(); press('ArrowDown'); press('ArrowDown')", ["Mary Cassatt"]),
+    ([], "", []),  # Only passing the field
+    (["Kahlo"], "click()", ["Kahlo"]),
+    (["Kahlo"], "type('m')", ["Kahlo", "Claude Monet"]),
+    ([], "type('m'); type('')", []),
+    ([], "type('Monet')", ["Monet"]),  # Another item has this value, even though a longer one comes first
+    ([], "type('m'); press('Enter')", ["m"]), ([], "type('m'); press('Escape')", ["m"]),
+    (["Kahlo"], "type('m'); tags()[0].children[0].click()", ["Kahlo", "m"])])  # The list was for the other text
+def test_tab_fills_in_the_first_suggestion(values, script, expected):
+    result = run_filters(script + "; press('Tab')", *values)
+    assert result == {"errors": [], "saved": expected}

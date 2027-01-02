@@ -7,6 +7,8 @@ import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
 import * as exSetup from '../js/exhibitera_setup_common.js'
 import * as exLang from '../js/exhibitera_setup_languages.js'
 import * as exMarkdown from '../js/exhibitera_setup_markdown.js'
+import * as mbFilters from './filter_values.js'
+import * as mbTagField from './tag_field.js'
 
 async function initializeWizard () {
   // Setup the wizard
@@ -772,6 +774,7 @@ function editItem (itemUUID) {
       row.appendChild(col)
     }
 
+    const otherItems = Object.values(def.content).filter((item) => item.uuid !== itemUUID)
     for (const filterUUID of def.languages[code]?.filter_order ?? []) {
       const existing = itemDef?.filter_data?.[filterUUID]
 
@@ -791,18 +794,18 @@ function editItem (itemUUID) {
       label.textContent = def.languages[code].filters[filterUUID]?.display_name ?? filterUUID
       col.appendChild(label)
 
-      const input = document.createElement('input')
-      input.type = 'text'
-      input.className = 'form-control'
-      input.value = itemDef.filter_data[filterUUID].value
-      input.addEventListener('change', () => {
-        exSetup.updateWorkingDefinition(['content', itemDef.uuid, 'filter_data', filterUUID, 'value'], input.value)
-        exSetup.previewDefinition(true)
-      })
-      col.appendChild(input)
-
-      // Suggest the values of the other items, since a different spelling would become a separate choice for guests
-      addSuggestions(input, getUsedFilterValues(filterUUID, itemUUID))
+      col.appendChild(mbTagField.createTagField({
+        values: mbFilters.getFilterValues(itemDef, filterUUID),
+        // Suggest the values of the other items, since a different spelling would become a separate choice for guests
+        suggestions: mbFilters.getUniqueFilterValues(otherItems, filterUUID),
+        name: label.textContent,
+        onChange: (values) => {
+          const path = ['content', itemDef.uuid, 'filter_data', filterUUID, 'value']
+          exSetup.updateWorkingDefinition(path, mbFilters.packFilterValues(values))
+        },
+        // Safari on iPad loses text that is typed while the preview loads, so wait until the user is done
+        onFinish: () => exSetup.previewDefinition(true)
+      }))
       row.appendChild(col)
     }
 
@@ -815,102 +818,6 @@ function editItem (itemUUID) {
   const editPaneRow = document.getElementById('editPaneRow')
   editPaneRow.style.display = 'block'
   editPaneRow.scrollTop = 0
-}
-
-function addSuggestions (input, values) {
-  // Show a menu with the given values under a text field. Typing narrows them down, and any other text is fine too.
-  // The browser's own version of this (datalist) differs between browsers, and may not show until something is typed.
-
-  if (values.length === 0) return
-  input.autocomplete = 'off' // Otherwise, the browser's own suggestions can cover the menu
-
-  const menu = document.createElement('div')
-  menu.classList = 'dropdown-menu overflow-y-auto'
-  menu.style.maxHeight = '15rem'
-  input.after(menu)
-  // With a fixed position, the menu isn't cut off by the scrolling pane
-  const dropdown = new bootstrap.Dropdown(input, { popperConfig: { strategy: 'fixed' } })
-
-  const choose = (value) => {
-    input.value = value
-    input.dispatchEvent(new Event('change'))
-    dropdown.hide()
-  }
-
-  const show = (matches) => {
-    menu.replaceChildren(...matches.map((value) => {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.tabIndex = -1
-      button.classList = 'dropdown-item text-wrap'
-      button.textContent = value
-      button.addEventListener('click', () => choose(value))
-      return button
-    }))
-    if (matches.length === 0) {
-      dropdown.hide()
-      return
-    }
-    menu.style.width = `${input.offsetWidth}px`
-    dropdown.show()
-    dropdown.update()
-  }
-
-  menu.addEventListener('mousedown', (event) => event.preventDefault()) // Keep the text field focused
-  // Whether Tab fills in the first option. It shouldn't change a field that is only passed on the way to another one,
-  // replace a value that was already there, or fill in a field that was just emptied.
-  let tabFills = false
-  input.addEventListener('focus', () => {
-    tabFills = false
-    show(values)
-  })
-  input.addEventListener('click', () => {
-    tabFills = input.value === ''
-    show(values) // This also opens it again after choosing a value
-  })
-  input.addEventListener('blur', () => dropdown.hide())
-  input.addEventListener('input', () => {
-    const text = input.value.trim().toLowerCase()
-    tabFills = text !== '' && !values.includes(input.value.trim())
-    show(values.filter((value) => value.toLowerCase().includes(text) && value !== input.value))
-  })
-  input.addEventListener('keydown', (event) => {
-    if (!menu.classList.contains('show')) return
-
-    const options = Array.from(menu.children)
-    const current = options.findIndex((option) => option.classList.contains('active'))
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      const next = current === -1 && step === -1 ? options.length - 1 : (current + step + options.length) % options.length
-      options[current]?.classList.remove('active')
-      options[next].classList.add('active')
-      options[next].scrollIntoView({ block: 'nearest' })
-    } else if (event.key === 'Enter') {
-      if (current === -1) {
-        dropdown.hide() // Keep the text as it is
-      } else {
-        event.preventDefault()
-        choose(options[current].textContent)
-      }
-    } else if (event.key === 'Tab' && !event.shiftKey && (current !== -1 || tabFills)) {
-      choose(options[Math.max(current, 0)].textContent) // The browser then moves on to the next field
-    } else if (event.key === 'Escape') {
-      dropdown.hide()
-    }
-  })
-}
-
-function getUsedFilterValues (filterUUID, exceptUUID) {
-  // Return the unique values that items other than the given one have for this filter
-
-  const values = new Set()
-  for (const item of Object.values(exSetup.config.workingDefinition.content)) {
-    if (item.uuid === exceptUUID) continue
-    const value = String(item.filter_data?.[filterUUID]?.value ?? '').trim()
-    if (value) values.add(value)
-  }
-  return exUtilities.sortAlphabetically(Array.from(values))
 }
 
 function rebuildFilterInterface () {

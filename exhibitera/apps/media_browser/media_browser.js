@@ -1,9 +1,9 @@
 /* global bootstrap textFit */
 
 import * as exFiles from '../../common/files.js'
-import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
+import * as mbFilters from './filter_values.js'
 import * as mbTiles from './tile_viewer.js'
 import * as mbZoom from './zoom.js'
 
@@ -45,22 +45,17 @@ function getMatchingItems () {
 
   const { content, content_order: order } = exCommon.config.definition
   const filters = getActiveFilters()
+  const matches = (item, filter) => mbFilters.getFilterValues(item, filter.dataset.uuid).includes(filter.value)
 
   return order
     .map((uuid) => content[uuid])
-    .filter((item) => item.filename && filters.every((el) => getFilterValue(item, el.dataset.uuid) === el.value))
+    .filter((item) => item.filename && filters.every((filter) => matches(item, filter)))
 }
 
 function getActiveFilters () {
   // Return the select element of every filter that is set
 
   return Array.from(document.getElementsByClassName('filter-entry')).filter((el) => el.value)
-}
-
-function getFilterValue (item, filterUUID) {
-  // Return the item's value for the given filter, or an empty string if it doesn't have one
-
-  return String(item.filter_data?.[filterUUID]?.value ?? '').trim()
 }
 
 function clear () {
@@ -235,6 +230,10 @@ function populateFilterOptions (order, filters) {
   const filterOptionsEl = document.getElementById('filterOptions')
   filterOptionsEl.innerHTML = ''
 
+  // The grid doesn't show items without a file
+  const { content, content_order: contentOrder } = exCommon.config.definition
+  const shownItems = contentOrder.map((uuid) => content[uuid]).filter((item) => item.filename)
+
   for (const uuid of order) {
     const details = filters[uuid]
 
@@ -258,7 +257,7 @@ function populateFilterOptions (order, filters) {
     select.addEventListener('change', onFilterOptionChange)
     div.appendChild(select)
 
-    const options = _getFilterOptions(details.uuid)
+    const options = mbFilters.getUniqueFilterValues(shownItems, details.uuid)
 
     const blank = new Option('-', '')
     select.append(blank)
@@ -282,22 +281,6 @@ function populateFilterOptions (order, filters) {
   clearButton.innerHTML = '✕'
   clearButton.addEventListener('click', clearFilters)
   div.appendChild(clearButton)
-}
-
-function _getFilterOptions (filterUUID) {
-  // For a given filter, get a list of the unique options for the select.
-
-  const uniqueValues = new Set()
-  // Iterate through all content items
-  for (const itemUuid of exCommon.config.definition.content_order) {
-    const item = exCommon.config.definition.content[itemUuid]
-    if (!item.filename) continue // The grid doesn't show this item
-
-    const value = getFilterValue(item, filterUUID)
-    if (value) uniqueValues.add(value)
-  }
-
-  return exUtilities.sortAlphabetically(Array.from(uniqueValues))
 }
 
 function clearFilters () {

@@ -83,6 +83,18 @@ def test_choices_come_from_the_items_in_the_grid():
                       "monet": [2, None], "all": [4, None]}
 
 
+def test_an_item_with_several_values_matches_each_of_them():
+    definition = make_definition()
+    definition["content"]["i0"]["filter_data"]["artist"]["value"] = ["Monet", " Cassatt ", "", "Monet"]
+    result = run("index", definition, """
+        extra.artist = [...byID('filterSelect_artist').options].map((option) => option.text)
+        extra.monet = await filter('artist', 'Monet')
+        extra.cassatt = await filter('artist', 'Cassatt')
+    """)
+    assert result == {"errors": [], "artist": ["-", "Cassatt", "Degas", "Monet"], "monet": [2, None],
+                      "cassatt": [1, None]}
+
+
 def test_the_message_shows_only_when_nothing_matches():
     result = run("index", make_definition(no_matches_text="Nothing here"), """
         extra.one = await filter('artist', 'Degas')
