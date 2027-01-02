@@ -6,6 +6,34 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: choosing several filter options
+
+_2027-01-02. Tested in Microsoft Edge and in Safari on a simulated iPad. Not tested on a real iPad or touchscreen._
+
+**New**
+
+- Guests can choose several options for the same filter, such as two artists. The options are now buttons to tap, in place of the browser's own dropdown menus.
+- An item is shown if it has any of the chosen options, for every filter that is set. For example: Monet or Degas, and from the 1870s.
+- If the options don't fit, the list scrolls and the last ones fade out to show that there are more.
+- The menu shows how many items match out of the total, such as "4/21", since it can cover the items themselves.
+
+**Improved**
+
+- The clear button stays in view while scrolling, and is dimmed when there is nothing to clear.
+- Filters that none of the items have a value for aren't shown.
+- Scrolling through the filters counts as activity, so the exhibit doesn't reset while a guest is looking through a long list.
+
+**Good to know**
+
+- Every exhibit with filters gets the new menu. There is nothing to set up, and definitions don't change.
+- The menu is wider than before, and can take up to 70% of the height of the screen.
+- It uses the existing appearance options. "Filter text" is the color of the options, and becomes the background of the chosen ones. The number of matches uses "Filter text" on a white background.
+
+**Technical**
+
+- The menu is in `filter_menu.js`. `matchesFilters()` in `filter_values.js` decides whether an item is shown.
+- Choosing several options quickly refreshes the grid once, instead of once for each.
+
 ### Media Browser: several values per filter
 
 _2027-01-01. Tested in Microsoft Edge and in Safari on a simulated iPad. Not tested on a real iPad._

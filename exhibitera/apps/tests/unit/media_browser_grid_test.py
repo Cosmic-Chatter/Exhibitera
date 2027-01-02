@@ -79,9 +79,10 @@ def run(script: str, items: int = 6, matching: int = 0, without_file: int = 0, l
         }}
         const firstTitle = () => all('.cardTitle')[0].textContent.trim()
         const filter = async (value) => {{
-          const select = all('.filter-entry')[0]
-          select.value = value
-          select.dispatchEvent(new window.Event('change'))
+          for (const option of all('.filter-group')[0].querySelectorAll('.filter-entry')) {{
+            const isChosen = option.getAttribute('aria-pressed') === 'true'
+            if (isChosen !== (option.textContent === value)) option.click()
+          }}
           await browser.wait(350)
         }}
         const resize = (width, height) => {{

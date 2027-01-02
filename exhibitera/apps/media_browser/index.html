@@ -72,11 +72,16 @@
           <button id="previousPageButton" class="pageButton hidden" aria-label="Previous page"></button>
 
           <div id="filterDropdown" class="btn-group dropup text-center">
-            <button type="button" class="btn btn-link w-100 h-100 px-0 py-0" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+            <button type="button" class="btn btn-link w-100 h-100 px-0 py-0" id="filterDropdownButton" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Filter">
               <img height="100%" id="filterDropdownIcon" src="../_static/icons/filter_black.svg">
             </button>
-            <ul id="filterOptions" class="dropdown-menu">
-            </ul>
+            <div id="filterOptions" class="dropdown-menu">
+              <div id="filterList"></div>
+              <div id="filterFooter">
+                <span id="filterCount" dir="ltr" role="status"></span>
+                <button type="button" id="clearFiltersButton" class="btn btn-danger btn-lg" aria-label="Clear" disabled>✕</button>
+              </div>
+            </div>
           </div>
         </div>
         <div id="resultsPane" class="col-8 col-offset-2 col-offset-lg-0 col-lg-10 h-100">

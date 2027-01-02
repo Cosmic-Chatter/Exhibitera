@@ -18,6 +18,16 @@ export function getUniqueFilterValues (items, filterUUID) {
   return exUtilities.sortAlphabetically(Array.from(values))
 }
 
+export function matchesFilters (item, filters) {
+  // Return whether the item has at least one of the chosen values for every filter.
+  // `filters` is a list of {uuid, values}.
+
+  return filters.every(({ uuid, values }) => {
+    const itemValues = getFilterValues(item, uuid)
+    return values.some((value) => itemValues.includes(value))
+  })
+}
+
 export function packFilterValues (values) {
   // Return the given list in the format used by the definition
 

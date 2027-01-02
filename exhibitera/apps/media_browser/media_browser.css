@@ -91,15 +91,21 @@ body {
 .display-share {
     height: 70vh;
 }
-.filterSelect {
-    font-size: 20px;
-    outline: none;
-}
 .input {
     font-size: 30px;
     border: 0px;
 }
 .filter-entry {
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.3em 0.7em;
+    text-align: start;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    background-color: var(--bs-body-bg);
+    border: max(1px, 0.15vmin) solid var(--filterTextColor);
+    border-radius: 0.5em;
+    -webkit-tap-highlight-color: transparent;
     font-family: var(--filter_text-font);
     font-variation-settings: var(--filter_text-font-axes);
     font-size: calc(3vmin + var(--filter_text-font-adjust)*1vmin);
@@ -107,8 +113,26 @@ body {
     /* Prevent font scaling in mobile/small viewports */
     -webkit-text-size-adjust: none;
     text-size-adjust: none;
-  }
+}
+.filter-entry[aria-pressed="true"] {
+    color: var(--bs-body-bg);
+    background-color: var(--filterTextColor);
+    border-color: var(--bs-body-bg); /* The menu can have the same color as the text */
+}
+.filter-entry:active {
+    opacity: 0.7;
+}
+.filter-entries {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2vmin;
+}
+.filter-group + .filter-group {
+    margin-top: 2.5vmin;
+}
 .filter-label {
+    margin-bottom: 1vmin;
+    overflow-wrap: anywhere;
     font-family: var(--filter_label-font);
     font-variation-settings: var(--filter_label-font-axes);
     font-size: calc(3vmin + var(--filter_label-font-adjust)*1vmin);
@@ -220,8 +244,52 @@ body {
     height: 100dvh;
 }
 #filterOptions {
-    width: 25vmax;
+    width: min(36vmax, 100vw - 2vmax);
+    padding: 0;
+    overflow: hidden;
     background-color: var(--filterBackgroundColor);
+}
+#filterOptions.show {
+    display: flex;
+    flex-direction: column;
+    max-height: 70vh;
+    max-height: 70dvh;
+}
+#filterList {
+    min-height: 0;
+    padding: 2vmin;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#filterList.more-below {
+    /* Fade out the last options to show that there are more */
+    -webkit-mask-image: linear-gradient(to top, transparent, black 12vmin);
+    mask-image: linear-gradient(to top, transparent, black 12vmin);
+}
+#filterFooter {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2vmin 2vmin;
+    border-top: 1px solid var(--filterLabelColor);
+}
+#filterCount {
+    padding: 0.2em 0.6em;
+    line-height: 1.2;
+    background-color: var(--bs-body-bg); /* The same as the options, since the menu can have the color of the text */
+    border-radius: 0.5em;
+    font-family: var(--filter_text-font);
+    font-variation-settings: var(--filter_text-font-axes);
+    font-size: calc(3vmin + var(--filter_text-font-adjust)*1vmin);
+    font-variant-numeric: tabular-nums;
+    color: var(--filterTextColor);
+}
+#clearFiltersButton {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.2em 0.8em;
+    font-size: max(1.25rem, 2.6vmin);
 }
 #mediaLightbox {
     position: absolute;

@@ -3,6 +3,7 @@
 import * as exFiles from '../../common/files.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
+import * as mbFilterMenu from './filter_menu.js'
 import * as mbFilters from './filter_values.js'
 import * as mbTiles from './tile_viewer.js'
 import * as mbZoom from './zoom.js'
@@ -40,22 +41,24 @@ function getLastPage (items) {
   return Math.max(Math.ceil(items.length / cardsPerPage) - 1, 0)
 }
 
-function getMatchingItems () {
-  // Return the items that have a file and match every filter that is set, in order
+function getAvailableItems () {
+  // Return the items that have a file, in order. The grid doesn't show the others.
 
   const { content, content_order: order } = exCommon.config.definition
-  const filters = getActiveFilters()
-  const matches = (item, filter) => mbFilters.getFilterValues(item, filter.dataset.uuid).includes(filter.value)
+  return order.map((uuid) => content[uuid]).filter((item) => item.filename)
+}
 
-  return order
-    .map((uuid) => content[uuid])
-    .filter((item) => item.filename && filters.every((filter) => matches(item, filter)))
+function getMatchingItems () {
+  // Return the available items that match every filter that is set, in order
+
+  const filters = getActiveFilters()
+  return getAvailableItems().filter((item) => mbFilters.matchesFilters(item, filters))
 }
 
 function getActiveFilters () {
-  // Return the select element of every filter that is set
+  // Return {uuid, values} for every filter that is set
 
-  return Array.from(document.getElementsByClassName('filter-entry')).filter((el) => el.value)
+  return mbFilterMenu.getChosenFilters(document.getElementById('filterList'))
 }
 
 function clear () {
@@ -63,11 +66,9 @@ function clear () {
   // document.getElementById('searchInput').value = ''
   // keyboard.input.default = ''
   // keyboard.input.searchInput = ''
-  Array.from(document.getElementsByClassName('filter-entry')).forEach((el) => {
-    el.value = ''
-  })
+  mbFilterMenu.clearFilterMenu(document.getElementById('filterList'))
   // Close the filter dropdown
-  new bootstrap.Dropdown(document.getElementById('filterDropdown')).hide()
+  bootstrap.Dropdown.getOrCreateInstance(document.getElementById('filterDropdownButton')).hide()
 
   localize(defaultLang)
 }
@@ -221,74 +222,41 @@ function hideMediaLightBox () {
 
 function onFilterOptionChange () {
   currentPage = 0
+  updateFilterFooter()
   populateResultsRow()
 }
 
 function populateFilterOptions (order, filters) {
-  // Read the filters and create a dropdown for each
+  // Fill the filter menu with the given filters
 
-  const filterOptionsEl = document.getElementById('filterOptions')
-  filterOptionsEl.innerHTML = ''
+  mbFilterMenu.populateFilterMenu(document.getElementById('filterList'), {
+    filters: order.map((uuid) => filters[uuid]),
+    items: getAvailableItems(),
+    onChange: onFilterOptionChange
+  })
+  updateFilterFooter()
+}
 
-  // The grid doesn't show items without a file
-  const { content, content_order: contentOrder } = exCommon.config.definition
-  const shownItems = contentOrder.map((uuid) => content[uuid]).filter((item) => item.filename)
+function updateFilterFooter () {
+  // Show how many items match, since the menu can cover them
 
-  for (const uuid of order) {
-    const details = filters[uuid]
+  document.getElementById('filterCount').textContent = `${getMatchingItems().length}/${getAvailableItems().length}`
 
-    const li = document.createElement('li')
-    filterOptionsEl.appendChild(li)
+  // The button is only useful when a filter is set
+  document.getElementById('clearFiltersButton').disabled = getActiveFilters().length === 0
+}
 
-    const div = document.createElement('div')
-    div.classList = 'dropdown-item'
-    li.appendChild(div)
+function updateFilterListFade () {
+  // Show whether there are more filter options to scroll to
 
-    const label = document.createElement('label')
-    label.classList = 'form-label filter-label'
-    label.textContent = details.display_name
-    label.setAttribute('for', 'filterSelect_' + uuid)
-    div.appendChild(label)
-
-    const select = document.createElement('select')
-    select.classList = 'form-select filter-entry'
-    select.dataset.uuid = details.uuid
-    select.id = 'filterSelect_' + uuid
-    select.addEventListener('change', onFilterOptionChange)
-    div.appendChild(select)
-
-    const options = mbFilters.getUniqueFilterValues(shownItems, details.uuid)
-
-    const blank = new Option('-', '')
-    select.append(blank)
-
-    for (const entry of options) {
-      const option = new Option(entry, entry)
-      select.appendChild(option)
-    }
-  }
-
-  // Finally, add an option that clears all the filter selections
-  const li = document.createElement('li')
-  filterOptionsEl.appendChild(li)
-
-  const div = document.createElement('div')
-  div.classList = 'd-flex justify-content-center w-100'
-  li.appendChild(div)
-
-  const clearButton = document.createElement('button')
-  clearButton.classList = 'btn btn-danger btn-lg mt-2'
-  clearButton.innerHTML = '✕'
-  clearButton.addEventListener('click', clearFilters)
-  div.appendChild(clearButton)
+  const list = document.getElementById('filterList')
+  list.classList.toggle('more-below', list.scrollHeight - list.clientHeight - list.scrollTop > 2)
 }
 
 function clearFilters () {
   // Clear any filters
 
-  Array.from(document.getElementsByClassName('filter-entry')).forEach((el) => {
-    el.value = ''
-  })
+  mbFilterMenu.clearFilterMenu(document.getElementById('filterList'))
   onFilterOptionChange()
 }
 
@@ -345,7 +313,9 @@ function populateResultsRow (currentKey = '') {
   // Stub function to do the fade, then call the helper function
 
   document.getElementById('resultsRow').style.opacity = 0
-  setTimeout(() => { _populateResultsRow(currentKey) }, 300)
+  // Several filter options can be chosen in quick succession, so only show the last result
+  clearTimeout(resultsTimer)
+  resultsTimer = setTimeout(() => { _populateResultsRow(currentKey) }, 300)
 }
 
 function displayMedia (uuid) {
@@ -593,7 +563,7 @@ function localize (lang) {
     populateFilterOptions(definition.languages[lang].filter_order, definition.languages[lang].filters)
   } else {
     // Delete any filter elements
-    document.getElementById('filterOptions').innerHTML = ''
+    document.getElementById('filterList').innerHTML = ''
     // Hide the filter icon
     document.getElementById('filterDropdown').style.display = 'none'
   }
@@ -1379,6 +1349,7 @@ exCommon.configureApp({
 let defaultLang = ''
 let currentLang = ''
 
+let resultsTimer = null
 let inactivityTimer = null
 let inactivityTimeout = 30000
 let attractorAvailable = false
@@ -1431,6 +1402,9 @@ document.getElementById('previousItemButton').addEventListener('click', () => {
 document.getElementById('nextItemButton').addEventListener('click', () => {
   if (!ignoreClick) changeItem(1)
 })
+document.getElementById('clearFiltersButton').addEventListener('click', clearFilters)
+document.getElementById('filterList').addEventListener('scroll', updateFilterListFade, { passive: true })
+document.getElementById('filterDropdownButton').addEventListener('shown.bs.dropdown', updateFilterListFade)
 exCommon.trackInteractions()
 document.body.addEventListener('click', resetActivityTimer)
 document.getElementById('attractorOverlay').addEventListener('click', hideAttractor)
@@ -1444,8 +1418,10 @@ document.querySelectorAll('.hideLightboxTrigger').forEach((el) => {
   el.addEventListener('click', hideMediaLightBox)
 })
 for (const type of ['scroll', 'touchstart', 'wheel']) {
-  // Reading a long caption doesn't involve any clicks
-  document.getElementById('mediaLightboxCaption').addEventListener(type, resetActivityTimer, { passive: true })
+  // Reading a long caption or looking through the filters doesn't involve any clicks
+  for (const id of ['mediaLightboxCaption', 'filterList']) {
+    document.getElementById(id).addEventListener(type, resetActivityTimer, { passive: true })
+  }
 }
 document.getElementById('mediaLightboxVideo').addEventListener('ended', (event) => {
   resetActivityTimer()
@@ -1512,6 +1488,7 @@ new ResizeObserver(resizeZoom).observe(zoomContainer)
 window.addEventListener('resize', () => {
   sizeGrid()
   fitCardTitles()
+  updateFilterListFade()
 })
 
 window.addEventListener('mousemove', moveMouse)

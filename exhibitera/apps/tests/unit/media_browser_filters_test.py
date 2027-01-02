@@ -59,10 +59,15 @@ def run(page: str, definition: dict, script: str) -> dict:
         const ready = () => all('{".cardCol" if page == "index" else "#defineFiltersContent .card"}').length > 0
         for (let i = 0; i < 60 && !ready(); i++) await browser.wait(50)
         await browser.wait(100)
-        const filter = async (uuid, value) => {{
-          const select = byID('filterSelect_' + uuid)
-          select.value = value
-          select.dispatchEvent(new window.Event('change'))
+        const options = (uuid) => all(`.filter-group[data-uuid="${{uuid}}"] .filter-entry`)
+        const names = (uuid) => options(uuid).map((option) => option.textContent)
+        const isChosen = (option) => option.getAttribute('aria-pressed') === 'true'
+        const chosen = () => all('.filter-entry').filter(isChosen).map((option) => option.textContent)
+        const filter = async (uuid, ...values) => {{
+          // Press the options of a filter until only these are chosen
+          for (const option of options(uuid)) {{
+            if (isChosen(option) !== values.includes(option.textContent)) option.click()
+          }}
           await browser.wait(350) // The grid fades out first
           return [all('.cardCol').length, byID('noMatchesMessage')?.innerHTML ?? null]
         }}
@@ -74,25 +79,93 @@ def run(page: str, definition: dict, script: str) -> dict:
 
 def test_choices_come_from_the_items_in_the_grid():
     result = run("index", make_definition(), """
-        extra.artist = [...byID('filterSelect_artist').options].map((option) => option.text)
-        extra.decade = [...byID('filterSelect_decade').options].map((option) => option.text)
+        extra.labels = all('.filter-label').map((label) => label.textContent)
+        extra.artist = names('artist')
+        extra.decade = names('decade')
         extra.monet = await filter('artist', 'Monet')
-        extra.all = await filter('artist', '')
+        extra.all = await filter('artist')
     """)
-    assert result == {"errors": [], "artist": ["-", "Degas", "Monet"], "decade": ["-", "1870s", "1880s"],
-                      "monet": [2, None], "all": [4, None]}
+    assert result == {"errors": [], "labels": ["Artist", "Decade"], "artist": ["Degas", "Monet"],
+                      "decade": ["1870s", "1880s"], "monet": [2, None], "all": [4, None]}
+
+
+def test_several_options_can_be_chosen():
+    # Items need one of the options from every filter that is set
+    result = run("index", make_definition(), """
+        extra.artists = await filter('artist', 'Monet', 'Degas')
+        extra.oneDecade = await filter('decade', '1870s')
+        extra.bothDecades = await filter('decade', '1870s', '1880s')
+        extra.chosen = chosen()
+        extra.oneArtist = await filter('artist', 'Degas')
+    """)
+    assert result == {"errors": [], "artists": [3, None], "oneDecade": [2, None], "bothDecades": [3, None],
+                      "chosen": ["Degas", "Monet", "1870s", "1880s"], "oneArtist": [1, None]}
+
+
+def test_the_menu_shows_how_many_items_match():
+    # The total leaves out the item without a file
+    result = run("index", make_definition(), """
+        const count = () => byID('filterCount').textContent
+        extra.counts = [count()]
+        await filter('artist', 'Monet', 'Degas')
+        extra.counts.push(count())
+        await filter('decade', '1880s')
+        extra.counts.push(count())
+        await filter('artist', 'Degas')
+        extra.counts.push(count())
+        byID('clearFiltersButton').click()
+        extra.counts.push(count())
+    """)
+    assert result == {"errors": [], "counts": ["4/4", "3/4", "1/4", "0/4", "4/4"]}
+
+
+def test_the_clear_button_turns_off_every_option():
+    result = run("index", make_definition(), """
+        const button = byID('clearFiltersButton')
+        extra.enabled = [!button.disabled]
+        await filter('artist', 'Monet', 'Degas')
+        await filter('decade', '1880s')
+        extra.enabled.push(!button.disabled)
+        button.click()
+        await browser.wait(350)
+        extra.enabled.push(!button.disabled)
+        extra.after = [all('.cardCol').length, chosen()]
+    """)
+    assert result == {"errors": [], "enabled": [False, True, False], "after": [4, []]}
+
+
+def test_the_filters_are_cleared_when_the_guest_leaves():
+    definition = make_definition() | {"inactivity_timeout": 1}
+    result = run("index", definition, """
+        const isOpen = () => byID('filterOptions').classList.contains('show')
+        byID('filterDropdownButton').click()
+        await filter('artist', 'Degas')
+        extra.before = [isOpen(), chosen()]
+        await browser.wait(1500)
+        extra.after = [isOpen(), chosen(), all('.cardCol').length]
+    """)
+    assert result == {"errors": [], "before": [True, ["Degas"]], "after": [False, [], 4]}
+
+
+def test_a_filter_without_values_is_not_shown():
+    definition = make_definition()
+    for item in definition["content"].values():
+        item["filter_data"]["decade"]["value"] = ""
+    result = run("index", definition, "extra.labels = all('.filter-label').map((label) => label.textContent)")
+    assert result == {"errors": [], "labels": ["Artist"]}
 
 
 def test_an_item_with_several_values_matches_each_of_them():
     definition = make_definition()
     definition["content"]["i0"]["filter_data"]["artist"]["value"] = ["Monet", " Cassatt ", "", "Monet"]
     result = run("index", definition, """
-        extra.artist = [...byID('filterSelect_artist').options].map((option) => option.text)
+        extra.artist = names('artist')
         extra.monet = await filter('artist', 'Monet')
         extra.cassatt = await filter('artist', 'Cassatt')
+        extra.both = await filter('artist', 'Cassatt', 'Monet') // The item isn't shown twice
     """)
-    assert result == {"errors": [], "artist": ["-", "Cassatt", "Degas", "Monet"], "monet": [2, None],
-                      "cassatt": [1, None]}
+    assert result == {"errors": [], "artist": ["Cassatt", "Degas", "Monet"], "monet": [2, None],
+                      "cassatt": [1, None], "both": [2, None]}
 
 
 def test_the_message_shows_only_when_nothing_matches():
@@ -121,7 +194,7 @@ def test_an_empty_exhibit_does_not_blame_the_filters():
     definition = make_definition(no_matches_text="Nothing here")
     result = run("index", definition, """
         definition.content_order.length = 0
-        extra.shown = await filter('artist', '')
+        extra.shown = await filter('artist')
     """)
     assert result["shown"][1] is None
 

@@ -133,9 +133,7 @@ def test_the_grid_follows_to_the_page_of_the_item():
 
 def test_only_items_that_match_the_filters_are_shown():
     result = run("""
-        const select = all('.filter-entry')[0]
-        select.value = 'A'
-        select.dispatchEvent(new window.Event('change'))
+        all('.filter-entry').find((option) => option.textContent === 'A').click()
         await browser.wait(350)
         extra.seen = [await open(0), await press('nextItemButton'), await press('nextItemButton'),
                       await press('nextItemButton'), await press('nextItemButton')]
