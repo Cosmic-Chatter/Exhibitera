@@ -6,6 +6,20 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: suggested filter values
+_2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
+
+**New**
+- On the setup page, the fields under an item's _Filter data_ suggest the values that other items already use for that filter. Typing narrows down the list, and new values can still be typed in. This helps to avoid small differences in spelling, which show up as separate choices for guests.
+- Pressing Tab fills in the first suggestion and moves on to the next field. The arrow keys and Enter choose another one.
+
+**Good to know**
+- Tab doesn't fill in a field that you're only passing with the Tab key, or replace a value that was already there. To keep text that matches part of a suggestion, press Enter or Escape first, or click somewhere else.
+- Each language has its own filters, so the suggestions only come from the same language.
+
+**Technical**
+- Tests: additions to `apps/tests/unit/media_browser_setup_test.py`
+
 ### Media Browser: swiping between pages
 _2027-01-01. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad._
 
