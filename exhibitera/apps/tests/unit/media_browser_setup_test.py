@@ -73,16 +73,49 @@ def test_use_original_image_is_set_for_each_item():
     assert result == {"errors": [], "before": [False, True], "after": [True, False]}
 
 
-def test_an_item_can_be_a_3d_model():
+@pytest.mark.parametrize("has_thumbnail", [True, False])
+def test_an_item_can_be_a_3d_model(has_thumbnail):
+    # Its preview is an icon, unless it has a thumbnail. jsdom can't draw the model to make one.
     content = DEFINITION["content"] | {"i1": {"uuid": "i1", "filename": "skull.ply", "filter_data": {}}}
     result = run_setup("""
+        const respond = globalThis.server
+        globalThis.server = (method, url) => url.endsWith('/hasThumbnail')
+          ? { body: { success: true, has_thumbnail: %s } }
+          : respond(method, url)
+        window.HTMLCanvasElement.prototype.getContext = () => null
+        console.error = () => {}
+        const image = byID('editItemPreviewImage')
         select('i1')
-        extra.preview = new URL(byID('editItemPreviewImage').src).pathname
-        extra.shown = byID('editItemPreviewImage').style.display
+        extra.first = new URL(image.src).pathname
+        await browser.wait(400)
+        extra.preview = new URL(image.src).pathname
+        extra.shown = image.style.display
         extra.subtitles = byID('editItemSubtitlesButton').style.display
-    """, content=content)
-    assert result["preview"].startswith("/_static/icons/model_")
+        // The model's preview shouldn't replace the one of the next item
+        select('i1')
+        select('i2')
+        await browser.wait(100)
+        extra.next = new URL(image.src).pathname
+    """ % json.dumps(has_thumbnail), content=content)
+    assert result["first"].startswith("/_static/icons/model_")
+    assert result["preview"] == ("/internal/files/skull.ply/thumbnail" if has_thumbnail else result["first"])
+    assert result["next"] == "/internal/files/shell.jpg/thumbnail"
     assert (result["errors"], result["shown"], result["subtitles"]) == ([], "block", "none")
+
+
+def test_only_images_can_use_the_original():
+    content = DEFINITION["content"] | {"m1": {"uuid": "m1", "filename": "skull.glb", "filter_data": {}},
+                                       "a1": {"uuid": "a1", "filename": "song.mp3", "filter_data": {}},
+                                       "e1": {"uuid": "e1", "filename": "", "filter_data": {}}}
+    result = run_setup("""
+        window.HTMLCanvasElement.prototype.getContext = () => null
+        console.error = () => {}
+        extra.shown = ['i1', 'v1', 'm1', 'a1', 'e1', 'i2'].filter((uuid) => {
+          select(uuid)
+          return !byID('editItemUseOriginalOption').classList.contains('d-none')
+        })
+    """, content=content, content_order=list(content))
+    assert result == {"errors": [], "shown": ["i1", "i2"]}
 
 
 SUBTITLES = """

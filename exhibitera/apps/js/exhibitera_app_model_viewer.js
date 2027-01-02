@@ -14,8 +14,10 @@ const START_ANGLE = 12 // How many degrees above the model the view starts
 const SECONDS_PER_TURN = 40
 const MAX_PIXELS = 2560 * 1440 // Drawing more than this is slow on small computers with large displays
 const NEUTRAL_COLOR = 0xb8b8b8 // For models without any colors
+const TEXTURE_TIMEOUT = 10000 // How many milliseconds to wait for textures before showing the model without them
 
 let current = null // The model being shown or loaded
+let lastPicture = Promise.resolve() // Settles when the last picture that was asked for is done
 
 export async function open (url, container, { onFail = () => {} } = {}) {
   // Show the model from url in container, replacing any earlier one. Returns whether it's now being shown, which is
@@ -23,18 +25,18 @@ export async function open (url, container, { onFail = () => {} } = {}) {
   // it's closed and onFail is called.
 
   close()
-  const view = { container, onFail, manager: new THREE.LoadingManager() }
+  const view = createView()
+  Object.assign(view, { container, onFail })
   current = view
 
   try {
     createRenderer(view)
-    const model = await load(url, view.manager, view.renderer)
+    await loadModel(view, url)
     if (current !== view) {
-      disposeModel(model)
+      releaseView(view)
       return false
     }
-    addModel(view, model)
-    resize(view)
+    fitToContainer(view)
     await view.renderer.compileAsync(view.scene, view.camera) // Otherwise, drawing it for the first time is slow
     if (current !== view) return false
     startDrawing(view)
@@ -47,12 +49,84 @@ export async function open (url, container, { onFail = () => {} } = {}) {
 }
 
 export function close () {
-  // Stop showing or loading the model and free its memory. Browsers only allow a few 3D views at once, and don't
-  // always notice when one is no longer used, so this gives it up explicitly.
+  // Stop showing or loading the model
 
+  if (current === null) return
   const view = current
-  if (view === null) return
   current = null
+  releaseView(view)
+}
+
+export function takePicture (url, size = 800) {
+  // Return a promise for a PNG of the model from url, as it looks when it's opened. It's square, with a transparent
+  // background. Only one is made at a time, since each needs its own 3D view.
+
+  const picture = lastPicture.then(() => drawPicture(url, size))
+  lastPicture = picture.catch(() => {})
+  return picture
+}
+
+async function drawPicture (url, size) {
+  const view = createView()
+  try {
+    createRenderer(view)
+    await loadModel(view, url)
+    resize(view, size * 2, size * 2) // Larger, since there is space around the model for when it turns
+    draw(view)
+    return await cropPicture(view.renderer.domElement, size)
+  } finally {
+    releaseView(view)
+  }
+}
+
+function cropPicture (source, size) {
+  // Return a promise for a square PNG of the part of the canvas that isn't empty
+
+  // Look for the edges in a smaller copy, which is faster
+  const small = document.createElement('canvas')
+  small.width = small.height = 400
+  const smallContext = small.getContext('2d', { willReadFrequently: true })
+  smallContext.drawImage(source, 0, 0, small.width, small.height)
+  const { data } = smallContext.getImageData(0, 0, small.width, small.height)
+  let [left, top, right, bottom] = [small.width, small.height, -1, -1]
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 10) continue
+    const pixel = (i - 3) / 4
+    const x = pixel % small.width
+    const y = Math.floor(pixel / small.width)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  }
+  if (right < 0) throw new Error('The picture is empty')
+
+  const scale = source.width / small.width
+  const side = (Math.max(right - left, bottom - top) + 1) * 1.1 * scale // With a small margin
+  const x = (left + right + 1) / 2 * scale - side / 2
+  const y = (top + bottom + 1) / 2 * scale - side / 2
+
+  const picture = document.createElement('canvas')
+  picture.width = picture.height = size
+  const context = picture.getContext('2d')
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(source, x, y, side, side, 0, 0, size, size)
+  return new Promise((resolve, reject) => {
+    picture.toBlob((blob) => { blob ? resolve(blob) : reject(new Error('The browser could not save the picture')) })
+  })
+}
+
+function createView () {
+  // Return the start of a 3D view, which holds everything that releaseView() has to free
+
+  const view = { manager: new THREE.LoadingManager() }
+  view.isComplete = new Promise((resolve) => { view.manager.onLoad = resolve })
+  return view
+}
+
+function releaseView (view) {
+  // Stop loading and drawing, and free the memory. Browsers only allow a few 3D views at once, and don't always notice
+  // when one is no longer used, so this gives it up explicitly.
 
   view.manager.abort()
   view.resizeObserver?.disconnect()
@@ -67,13 +141,34 @@ export function close () {
   }
 }
 
+async function loadModel (view, url) {
+  // Load the model from url and put it in the scene
+
+  addModel(view, await load(url, view.manager, view.renderer))
+  // Some types of files are ready before their textures
+  await Promise.race([view.isComplete, new Promise((resolve) => { setTimeout(resolve, TEXTURE_TIMEOUT) })])
+  removeMissingTextures(view.model)
+}
+
+function removeMissingTextures (model) {
+  // Use the plain color of a material if its texture couldn't be loaded. Otherwise, it would be black.
+
+  model.traverse((object) => {
+    for (const material of getMaterials(object)) {
+      for (const [name, value] of Object.entries(material)) {
+        if (value?.isTexture && !value.image) material[name] = null
+      }
+    }
+  })
+}
+
 export function resetView () {
   // Go back to how the model was first shown, and let it turn again
 
   if (!current?.distance) return // It's still loading
   current.controls.target.set(0, 0, 0)
   current.distance = null
-  resize(current)
+  fitToContainer(current)
   current.controls.autoRotate = true
 }
 
@@ -288,7 +383,7 @@ function startDrawing (view) {
 
   let needsDrawing = false
   view.resizeObserver = new ResizeObserver(() => {
-    resize(view)
+    fitToContainer(view)
     needsDrawing = true
   })
   view.resizeObserver.observe(view.container)
@@ -312,13 +407,17 @@ function draw (view) {
   view.renderer.render(view.scene, view.camera)
 }
 
-function resize (view) {
-  // Fit the canvas to the container, and the model to the canvas. While the container is hidden, it has no size.
+function fitToContainer (view) {
+  // Fit the canvas to the container. While the container is hidden, it has no size.
 
   const width = view.container.clientWidth || 1
   const height = view.container.clientHeight || 1
+  resize(view, width, height, Math.min(window.devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height))))
+}
 
-  const pixelRatio = Math.min(window.devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height)))
+function resize (view, width, height, pixelRatio = 1) {
+  // Change the size of the canvas, and fit the model to it
+
   view.renderer.setPixelRatio(pixelRatio)
   view.renderer.setSize(width, height)
 

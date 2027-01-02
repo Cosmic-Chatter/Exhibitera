@@ -3,6 +3,7 @@
 import * as exFiles from '../../common/files.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
 import * as exMarkdown from '../js/exhibitera_app_markdown.js'
+import * as exModelThumbnails from '../js/exhibitera_app_model_thumbnails.js'
 import * as mbFilterMenu from './filter_menu.js'
 import * as mbFilters from './filter_values.js'
 import * as mbTiles from './tile_viewer.js'
@@ -126,6 +127,14 @@ function createCard (obj) {
 
   imgCol.appendChild(img)
 
+  if (exFiles.guessMimetype(thumbName) === 'model') {
+    exModelThumbnails.prepare(thumbName).then(() => {
+      // The address is different if the thumbnail was only made now
+      const url = getThumbnailURL(thumbName, getCardWidth())
+      if (img.getAttribute('src') !== url) img.src = url
+    })
+  }
+
   let titleSpan
   if ((def.style.layout.image_height && def.style.layout.image_height < 100) || !def.style.layout.image_height) {
     const titleCol = document.createElement('div')
@@ -193,7 +202,8 @@ function getCardWidth () {
 }
 
 function getThumbnailURL (filename, width) {
-  return exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail/' + String(width) + '?force_image=true'
+  const url = exCommon.config.helperAddress + exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail/' + String(width) + '?force_image=true'
+  return exModelThumbnails.addVersion(url, filename)
 }
 
 function hideMediaLightBox () {

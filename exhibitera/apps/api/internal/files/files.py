@@ -1,18 +1,20 @@
 # Standard modules
 from functools import lru_cache
 import logging
+import mimetypes
 import os
 import shutil
 from typing import Annotated
 
 # Third-party modules
-from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Request, UploadFile
 from starlette.background import BackgroundTasks
 from fastapi.responses import FileResponse
 
 # Exhibitera modules
 import exhibitera.common.config as ex_config
 import exhibitera.common.files as ex_files
+from exhibitera.common.caching import file_response
 import exhibitera.apps.config as apps_config
 import exhibitera.apps.features.files as apps_files
 import exhibitera.apps.features.tiles as apps_tiles
@@ -65,7 +67,7 @@ async def create_thumbnail_video_from_frames(
 
 @router.get('/files/{filename}/thumbnail')
 @router.get('/files/{filename}/thumbnail/{width}')
-def get_v2_thumbnail(filename: str, width: str = "400", force_image: bool = False):
+def get_v2_thumbnail(request: Request, filename: str, width: str = "400", force_image: bool = False):
     """
 
     :param force_image: Always return a png thumbnail, even for videos
@@ -77,7 +79,33 @@ def get_v2_thumbnail(filename: str, width: str = "400", force_image: bool = Fals
     thumbnail_path, mimetype = apps_files.get_thumbnail(filename, width=width, force_image=force_image)
     if thumbnail_path is None or not os.path.exists(thumbnail_path):
         return FileResponse(ex_files.get_path(["_static", "icons", "document_missing.svg"]))
+    if mimetype == "model":
+        # Make browsers check each time, or they could keep using the icon after there is a picture of the model
+        response = file_response(request, thumbnail_path, mimetypes.guess_type(thumbnail_path)[0])
+        response.headers["cache-control"] = "no-cache"
+        return response
     return FileResponse(thumbnail_path)
+
+
+@router.get('/files/{filename}/hasThumbnail')
+def has_model_thumbnail(filename: str):
+    """Return whether there is a picture of the given 3D model. If not, its thumbnail is an icon."""
+
+    if not ex_files.filename_safe(filename):
+        return {"success": False, "reason": "unsafe_filename"}
+
+    return {"success": True, "has_thumbnail": apps_files.has_model_thumbnail(filename)}
+
+
+@router.post('/files/{filename}/thumbnail')
+def save_model_thumbnail(filename: str, file: UploadFile = File(description="A PNG picture of the model")):
+    """Save a picture of a 3D model as its thumbnail. Pages make these, since Apps can't draw models itself."""
+
+    if not ex_files.filename_safe(filename):
+        return {"success": False, "reason": "unsafe_filename"}
+
+    success, reason = apps_files.save_model_thumbnail(filename, file.file.read())
+    return {"success": success, "reason": reason}
 
 
 @router.get('/files/{filename}/tiles')

@@ -6,6 +6,33 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: thumbnails for 3D models
+
+_2027-01-02. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not tested on a real iPad or Raspberry Pi._
+
+**New**
+
+- 3D models have a picture of the model as their thumbnail, in the app and on the setup page. It's made automatically, with a transparent background. A custom thumbnail still replaces it.
+
+**Fixed**
+
+- Parts of a model whose texture is missing were black. Now they have their plain color.
+- The "Use original image" option was shown for every item. Now it's only shown for images, and it's turned off if an item's image is replaced by another type of media.
+
+**Good to know**
+
+- Apps can't draw models itself, so the first page that shows a model makes the picture and sends it to Apps. This happens once for each model, usually on the setup page. Until then, and for models that can't be shown, the thumbnail is the icon.
+- This also works for models that were added before, or that came with a copied definition.
+- Renaming, replacing or deleting a model does the same to its picture.
+- If a model's separate textures are added later, its picture doesn't change. Upload the model again to get a new one.
+- Other apps and the list of files still show the icon.
+
+**Technical**
+
+- Adds `GET /files/{filename}/hasThumbnail` and `POST /files/{filename}/thumbnail` to the internal API of Apps. The pictures are 800 pixels wide and are stored with the other thumbnails.
+- `exhibitera_app_model_thumbnails.js` decides when to make a picture, and `takePicture()` in `exhibitera_app_model_viewer.js` makes it.
+- Tests: `apps/tests/unit/model_thumbnails_test.py`
+
 ### Media Browser: 3D models
 
 _2027-01-02. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not tested on a real iPad, touchscreen or Raspberry Pi._
@@ -25,7 +52,6 @@ _2027-01-02. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad
 - GLB and USDZ are the best choices, since the colors and textures are part of the file.
 - OBJ models are shown in gray for now, because their colors are in a separate file. So are STL and PLY models without colors.
 - A glTF model's other files, such as its `bin` file and textures, have to be uploaded too. They aren't included when copying the definition to another computer.
-- Every model has the same icon as its thumbnail for now. Choose a custom thumbnail to replace it.
 - Dragging turns the model, so swiping can't change items or close the lightbox there. The arrows are always shown for models, even when they're turned off.
 - STL, PLY, 3MF and 3DS files don't say which way is up. They're shown with Z as up, which is the most common.
 - Animations in a model don't play.

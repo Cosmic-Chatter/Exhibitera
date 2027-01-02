@@ -11,6 +11,7 @@ import subprocess
 import sys
 from typing import Any
 import urllib.parse
+import uuid
 
 # Non-standard modules
 import requests
@@ -563,7 +564,8 @@ def get_thumbnail_name(filename: str, force_image: bool = False, width: str | in
     if mimetype == "audio":
         return ex_files.get_path(["_static", "icons", "audio_black.png"])
     elif mimetype == "model":
-        return ex_files.get_path(["_static", "icons", "model_black.svg"])
+        # One picture is used for every width. See save_model_thumbnail().
+        return _thumbnail_stem(filename) + '_model.png'
     elif mimetype == "image" or force_image is True:
         return _thumbnail_stem(filename) + '_' + width + '.png'
     elif mimetype == "video":
@@ -604,9 +606,46 @@ def get_thumbnail(filename: str,
 
     thumb_path = ex_files.get_path(["thumbnails", "v2", thumb_name], user_file=True)
     if not os.path.exists(thumb_path):
+        if mimetype == "model":
+            # Only a browser can draw a model, so use an icon until a page sends a picture of it
+            return ex_files.get_path(["_static", "icons", "model_black.svg"]), mimetype
         create_thumbnail(filename, mimetype, block=True, width=width)
 
     return thumb_path, mimetype
+
+
+def has_model_thumbnail(filename: str) -> bool:
+    """Return whether there is a picture of the given 3D model."""
+
+    thumb_path = ex_files.get_path(["thumbnails", "v2", get_thumbnail_name(filename)], user_file=True)
+    return os.path.exists(thumb_path)
+
+
+def save_model_thumbnail(filename: str, picture: bytes) -> tuple[bool, str]:
+    """Use the given PNG, which a page made, as the thumbnail of a 3D model."""
+
+    if ex_files.get_mimetype(filename) != "model":
+        return False, "not_a_model"
+    if not os.path.exists(ex_files.get_path(["content", filename], user_file=True)):
+        return False, "file_does_not_exist"
+    if not picture.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False, "not_a_png"
+
+    thumb_name = get_thumbnail_name(filename)
+    thumb_path = ex_files.get_path(["thumbnails", "v2", thumb_name], user_file=True)
+    temp_path = f"{thumb_path}.{uuid.uuid4().hex}.tmp"  # Several pages can send a picture at the same time
+    try:
+        with open(temp_path, "wb") as f:
+            f.write(picture)
+        os.replace(temp_path, thumb_path)
+    except OSError as e:
+        logging.error("save_model_thumbnail: error: %s", e)
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        return False, "OSError"
+
+    update_thumbnail_archive(filename, "model", thumb_name)
+    return True, ""
 
 
 def find_definition_thumbnail(uuid_str: str) -> str | None:

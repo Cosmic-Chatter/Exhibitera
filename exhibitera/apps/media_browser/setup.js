@@ -3,6 +3,7 @@
 import * as exFiles from '../../common/files.js'
 import * as exUtilities from '../../common/utilities.js'
 import * as exCommon from '../js/exhibitera_app_common.js'
+import * as exModelThumbnails from '../js/exhibitera_app_model_thumbnails.js'
 import * as exFileSelect from '../js/exhibitera_file_select_modal.js'
 import * as exSetup from '../js/exhibitera_setup_common.js'
 import * as exLang from '../js/exhibitera_setup_languages.js'
@@ -226,11 +227,22 @@ async function wizardCreateDefinition () {
   await exSetup.finishWizard(defName)
 }
 
-function getPreviewURL (filename) {
-  // Return the address of a small version of an item's media
+function showPreview (element, filename) {
+  // Show a small version of an item's media in the given <img> or <video>
 
-  if (exFiles.guessMimetype(filename) === 'model') return exFileSelect.getDefaultModelIcon()
-  return exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail'
+  const url = exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail'
+  element.dataset.filename = filename
+  if (exFiles.guessMimetype(filename) !== 'model') {
+    element.src = url
+    return
+  }
+
+  // The thumbnail of a model may still have to be made
+  element.src = exFileSelect.getDefaultModelIcon()
+  exModelThumbnails.prepare(filename).then((hasThumbnail) => {
+    // Another item may have been selected by now
+    if (hasThumbnail && element.dataset.filename === filename) element.src = exModelThumbnails.addVersion(url, filename)
+  })
 }
 
 function onWizardMediaImport (files) {
@@ -255,19 +267,12 @@ function onWizardMediaImport (files) {
 
     let preview = null
 
-    if (mimetype === 'image' || mimetype === 'audio') {
+    if (mimetype === 'image' || mimetype === 'audio' || mimetype === 'model') {
       preview = document.createElement('img')
-      preview.src = exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
-      preview.className = 'card-img-top'
-      preview.alt = file
-    } else if (mimetype === 'model') {
-      preview = document.createElement('img')
-      preview.src = exFileSelect.getDefaultModelIcon()
       preview.className = 'card-img-top'
       preview.alt = file
     } else if (mimetype === 'video') {
       preview = document.createElement('video')
-      preview.src = exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
       preview.className = 'card-img-top'
       preview.muted = true
       preview.loop = true
@@ -279,6 +284,7 @@ function onWizardMediaImport (files) {
       // Unsupported file type — skip
       continue
     }
+    showPreview(preview, file)
     card.appendChild(preview)
 
     const removeBtn = document.createElement('button')
@@ -691,8 +697,7 @@ function editItem (itemUUID) {
 
   fileSelect.innerText = itemDef?.filename || 'Select File' // Default for '' or null
   thumbSelect.innerText = itemDef?.custom_thumbnail || 'Select File' // Default for '' or null
-  document.getElementById('editItemUseOriginalCheckbox').checked = itemDef?.use_original_image ?? false
-  updateSubtitlesButton(itemUUID)
+  updateMediaOptions(itemUUID)
 
   // Media file preview
   if (itemDef.filename && itemDef.filename !== '') {
@@ -704,7 +709,7 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = getPreviewURL(itemDef.filename)
+    showPreview(preview, itemDef.filename)
   }
 
   // Optional thumbnail
@@ -1136,14 +1141,18 @@ async function checkContentExists () {
   }
 }
 
-function updateSubtitlesButton (itemUUID) {
-  // Show the subtitles button if the item is a video, and label it based on whether it already has subtitles
+function updateMediaOptions (itemUUID) {
+  // Show only the options that apply to the item's type of media, with their current values
 
   const item = exSetup.config.workingDefinition.content[itemUUID]
-  const button = document.getElementById('editItemSubtitlesButton')
+  const mimetype = exFiles.guessMimetype(item?.filename ?? '')
 
-  button.style.display = exFiles.guessMimetype(item?.filename ?? '') === 'video' ? 'block' : 'none'
-  button.innerText = item?.subtitles?.filename ? 'Configure subtitles' : 'Add subtitles'
+  document.getElementById('editItemUseOriginalOption').classList.toggle('d-none', mimetype !== 'image')
+  document.getElementById('editItemUseOriginalCheckbox').checked = item?.use_original_image ?? false
+
+  const subtitlesButton = document.getElementById('editItemSubtitlesButton')
+  subtitlesButton.style.display = mimetype === 'video' ? 'block' : 'none'
+  subtitlesButton.innerText = item?.subtitles?.filename ? 'Configure subtitles' : 'Add subtitles'
 }
 
 function showConfigureSubtitlesModal (itemUUID) {
@@ -1179,7 +1188,7 @@ function setSubtitlesFromModal (filename) {
   const itemUUID = modal.dataset.uuid
 
   exSetup.updateWorkingDefinition(['content', itemUUID, 'subtitles'], filename ? { filename } : {})
-  updateSubtitlesButton(itemUUID)
+  updateMediaOptions(itemUUID)
   exUtilities.hideModal(modal)
   exSetup.previewDefinition(true)
 }
@@ -1488,11 +1497,12 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = getPreviewURL(files[0])
+        showPreview(preview, files[0])
 
-        // Only videos can have subtitles
+        // Clear the options that only apply to other types of media
         if (mimetype !== 'video') exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})
-        updateSubtitlesButton(uuid)
+        if (mimetype !== 'image') exSetup.updateWorkingDefinition(['content', uuid, 'use_original_image'], false)
+        updateMediaOptions(uuid)
 
         exSetup.previewDefinition(true)
       })
