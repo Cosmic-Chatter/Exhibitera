@@ -168,6 +168,28 @@ def test_uploaded_files_are_selected_and_shown():
                       "multipleButtons": ["block", "block"]}
 
 
+def test_models_can_be_dropped_and_chosen():
+    # Browsers don't know these types of files, so they used to be refused
+    result = run_picker({"filetypes": ["image", "model"], "multiple": True}, """
+        const input = document.getElementById('exFileSelectModalUpload')
+        const accept = input.getAttribute('accept')
+        let dropped = null
+        globalThis.DataTransfer = class {
+          constructor () {
+            this.files = []
+            this.items = { add: (file) => this.files.push(file) }
+          }
+        }
+        Object.defineProperty(input, 'files', { get: () => dropped ?? [], set: (value) => { dropped = value } })
+        const event = new window.Event('drop', { bubbles: true, cancelable: true })
+        event.dataTransfer = { types: ['Files'], files: ['fossil.glb', 'skull.ply', 'notes.txt'].map((name) => new window.File(['x'], name)) }
+        document.getElementById('exFileSelectModal').dispatchEvent(event)
+        await browser.wait(50)
+        report({ accept: ['image/*', '.glb', '.stl'].map((type) => accept.includes(type)), dropped: dropped?.map((file) => file.name) })
+    """)
+    assert result == {"accept": [True, True, True], "dropped": ["fossil.glb", "skull.ply"]}
+
+
 def test_one_uploaded_file():
     result = upload({"filetypes": ["image"]}, ["photo15.jpg"])
 

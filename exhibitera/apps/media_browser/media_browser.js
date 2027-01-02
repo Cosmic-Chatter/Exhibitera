@@ -715,6 +715,11 @@ function showMediaInLightbox (media, details = {}) {
   } else if (mimetype === 'image') {
     imageEl.style.opacity = 1
     showImage(media, details.useOriginal)
+  } else if (mimetype === 'model') {
+    document.querySelectorAll('.lightbox-text').forEach((el) => {
+      el.style.opacity = 1
+    })
+    showModel(media, details.thumbnail)
   } else if (mimetype === 'video') {
     videoEl.src = exFiles.contentURL(media)
     videoEl.load()
@@ -731,13 +736,17 @@ function showMediaInLightbox (media, details = {}) {
     videoEl.style.display = 'block'
   }
 
+  lightbox.classList.toggle('showing-model', mimetype === 'model')
   lightbox.style.display = 'flex'
   captionDiv.scrollTop = 0
   zoomContainer.style.pointerEvents = ''
-  // Images start the fade when they're ready. If that takes too long, use the thumbnail for now to show the tap worked.
-  fadeTimer = mimetype === 'image'
-    ? setTimeout(showThumbnail, 400, media, imageRequest)
-    : setTimeout(fadeInLightbox, 0)
+  // Images and models start the fade when they're ready. If that takes too long, show the image's thumbnail or the model's
+  // loading indicator for now, so it's clear that the tap worked.
+  if (mimetype === 'image') {
+    fadeTimer = setTimeout(showThumbnail, 400, media, imageRequest)
+  } else {
+    fadeTimer = setTimeout(fadeInLightbox, mimetype === 'model' ? 400 : 0)
+  }
   setTimeout(() => { fixLightboxTextSize(titleDiv, creditDiv) }, 0)
 }
 
@@ -846,8 +855,55 @@ async function showImage (filename, useOriginal = false) {
   }
 }
 
+async function showModel (filename, thumbnail) {
+  // Show a 3D model in the lightbox, with a loading indicator until it's ready
+
+  const request = {}
+  imageRequest = request
+  const modelEl = document.getElementById('mediaLightboxModel')
+  const indicator = document.createElement('div')
+  indicator.className = 'spinner-border'
+  modelEl.replaceChildren(indicator)
+  modelEl.style.display = 'block'
+
+  const showThumbnailInstead = () => {
+    if (imageRequest !== request) return
+    modelEl.style.display = 'none'
+    const imageEl = document.getElementById('mediaLightboxImage')
+    imageEl.style.opacity = 1
+    imageEl.src = getThumbnailURL(thumbnail || filename, getCardWidth())
+  }
+
+  try {
+    modelViewer ??= await import('../js/exhibitera_app_model_viewer.js')
+    if (imageRequest !== request) return // Something else has been opened, or the lightbox was closed
+    const isReady = await modelViewer.open(exFiles.contentURL(filename), modelEl, { onFail: showThumbnailInstead })
+    if (isReady) fadeInLightbox()
+  } catch (error) {
+    // The file is missing or damaged, or the browser can't show 3D
+    console.log(`Could not show the 3D model ${filename}:`, error)
+    showThumbnailInstead()
+  }
+}
+
+function pressModel (event) {
+  // Remember where the model was pressed, to tell a tap from turning it. The model viewer handles the rest.
+
+  resetActivityTimer()
+  if (event.isPrimary) {
+    modelPress = { x: event.clientX, y: event.clientY, moved: false }
+  } else if (modelPress) {
+    modelPress.moved = true // Two fingers can't tap
+  }
+}
+
+function moveModel (event) {
+  resetActivityTimer()
+  if (modelPress && Math.hypot(event.clientX - modelPress.x, event.clientY - modelPress.y) > 5) modelPress.moved = true
+}
+
 function clearLightbox () {
-  // Stop loading or showing the image in the lightbox, and zoom out right away.
+  // Stop loading or showing the image or model in the lightbox, and zoom out right away.
   // resetZoom() zooms out smoothly, but a touch can stop that partway, so it can't be relied on for the next media.
 
   clearTimeout(zoomAnimationTimer)
@@ -867,6 +923,8 @@ function clearLightbox () {
   imageRequest = null
   imageTiles = null
   mbTiles.close()
+  modelViewer?.close()
+  document.getElementById('mediaLightboxModel').replaceChildren()
   document.getElementById('mediaLightboxImage').removeAttribute('src')
   document.getElementById('mediaLightboxVideo').replaceChildren() // Remove any subtitles
 }
@@ -1375,8 +1433,10 @@ let changeTimer
 
 let lightboxTimer
 let fadeTimer = null // Set while the lightbox is waiting to fade in
-let imageRequest = null // Identifies the image being opened, so that an earlier one doesn't replace it
+let imageRequest = null // Identifies the image or model being opened, so that an earlier one doesn't replace it
 let imageTiles = null // The tiles of the image being shown, if it has them
+let modelViewer = null // The module that shows 3D models, which is large, so it's loaded when first needed
+let modelPress = null // Where the model was pressed and whether the finger or mouse has moved since
 let tapCount = 0
 let tapTimeout
 
@@ -1471,6 +1531,7 @@ zoomContainer.addEventListener('click', (e) => {
     // Double tap: The user wants to zoom out
     clearTimeout(tapTimeout)
     resetZoom()
+    modelViewer?.resetView()
     tapCount = 0
   }
 })
@@ -1483,6 +1544,20 @@ for (const area of gestureAreas) {
   area.addEventListener('wheel', turnWheel, { passive: false })
   area.addEventListener('mousedown', pressMouse)
 }
+
+// Dragging and pinching a model turns and zooms it, so they shouldn't also swipe or zoom the media
+const lightboxModel = document.getElementById('mediaLightboxModel')
+for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'mousedown']) {
+  lightboxModel.addEventListener(type, (event) => {
+    resetActivityTimer()
+    event.stopPropagation()
+  }, { passive: true })
+}
+lightboxModel.addEventListener('pointerdown', pressModel)
+lightboxModel.addEventListener('pointermove', moveModel)
+lightboxModel.addEventListener('click', (event) => {
+  if (modelPress?.moved) event.stopPropagation()
+})
 
 new ResizeObserver(resizeZoom).observe(zoomContainer)
 window.addEventListener('resize', () => {

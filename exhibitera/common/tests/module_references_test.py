@@ -13,7 +13,7 @@ import pytest
 
 EXHIBITERA_DIR = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS = sorted(path for folder in ["hub/js", "apps", "common"] for path in (EXHIBITERA_DIR / folder).rglob("*.js")
-                 if not any(part in {"tests", "node_modules", "bootstrap_5_3", "_static"} for part in path.parts)
+                 if not any(part in {"tests", "node_modules", "bootstrap_5_3", "three", "_static"} for part in path.parts)
                  and not path.name.endswith(".min.js"))
 
 NAMESPACE_IMPORT = re.compile(r"""^import \* as (\w+) from ['"](\.[^'"]+)['"]""", re.MULTILINE)

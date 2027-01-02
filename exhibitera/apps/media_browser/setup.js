@@ -10,6 +10,9 @@ import * as exMarkdown from '../js/exhibitera_setup_markdown.js'
 import * as mbFilters from './filter_values.js'
 import * as mbTagField from './tag_field.js'
 
+// The types of files that can be items
+const MEDIA_TYPES = ['audio', 'image', 'model', 'video']
+
 async function initializeWizard () {
   // Setup the wizard
 
@@ -223,6 +226,13 @@ async function wizardCreateDefinition () {
   await exSetup.finishWizard(defName)
 }
 
+function getPreviewURL (filename) {
+  // Return the address of a small version of an item's media
+
+  if (exFiles.guessMimetype(filename) === 'model') return exFileSelect.getDefaultModelIcon()
+  return exCommon.config.api + '/files/' + encodeURIComponent(filename) + '/thumbnail'
+}
+
 function onWizardMediaImport (files) {
   // Take a list of filenames and create a preview for each
 
@@ -248,6 +258,11 @@ function onWizardMediaImport (files) {
     if (mimetype === 'image' || mimetype === 'audio') {
       preview = document.createElement('img')
       preview.src = exCommon.config.api + '/files/' + encodeURIComponent(file) + '/thumbnail'
+      preview.className = 'card-img-top'
+      preview.alt = file
+    } else if (mimetype === 'model') {
+      preview = document.createElement('img')
+      preview.src = exFileSelect.getDefaultModelIcon()
       preview.className = 'card-img-top'
       preview.alt = file
     } else if (mimetype === 'video') {
@@ -689,7 +704,7 @@ function editItem (itemUUID) {
       preview = imagePreview
     }
     preview.style.display = 'block'
-    preview.src = exCommon.config.api + '/files/' + encodeURIComponent(itemDef.filename) + '/thumbnail'
+    preview.src = getPreviewURL(itemDef.filename)
   }
 
   // Optional thumbnail
@@ -1303,7 +1318,7 @@ exSetup.connectWizardButtons(wizardForward, wizardBack)
 
 document.getElementById('wizardMediaImportButton').addEventListener('click', () => {
   exFileSelect.createFileSelectionModal({
-    filetypes: ['audio', 'image', 'video'],
+    filetypes: MEDIA_TYPES,
     multiple: true
   }).then((files) => {
     onWizardMediaImport(files)
@@ -1328,7 +1343,7 @@ document.getElementById('wizardUploadTemplateButton').addEventListener('click', 
 
 document.getElementById('wizardUploadMediaButton').addEventListener('click', () => {
   exFileSelect.createFileSelectionModal({
-    filetypes: ['audio', 'image', 'video'],
+    filetypes: MEDIA_TYPES,
     manage: true,
     multiple: true
   })
@@ -1390,7 +1405,7 @@ document.getElementById('bulkImportUploadTemplate').addEventListener('click', (e
 })
 document.getElementById('bulkImportUploadMedia').addEventListener('click', (ev) => {
   exFileSelect.createFileSelectionModal({
-    filetypes: ['audio', 'image', 'video'],
+    filetypes: MEDIA_TYPES,
     manage: true
   })
     .then(() => {
@@ -1454,7 +1469,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
     const uuid = document.getElementById('editPane').dataset.uuid
     if (!uuid || uuid === '') return
 
-    exFileSelect.createFileSelectionModal({ filetypes: ['audio', 'image', 'video'], multiple: false })
+    exFileSelect.createFileSelectionModal({ filetypes: MEDIA_TYPES, multiple: false })
       .then((files) => {
         if (files.length !== 1) return
         exSetup.updateWorkingDefinition(['content', uuid, 'filename'], files[0])
@@ -1473,7 +1488,7 @@ for (const id of ['editItemFileSelect', 'editItemPreviewImage', 'editItemPreview
           preview = imagePreview
         }
         preview.style.display = 'block'
-        preview.src = exCommon.config.api + '/files/' + encodeURIComponent(files[0]) + '/thumbnail'
+        preview.src = getPreviewURL(files[0])
 
         // Only videos can have subtitles
         if (mimetype !== 'video') exSetup.updateWorkingDefinition(['content', uuid, 'subtitles'], {})

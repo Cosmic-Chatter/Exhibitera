@@ -73,6 +73,18 @@ def test_use_original_image_is_set_for_each_item():
     assert result == {"errors": [], "before": [False, True], "after": [True, False]}
 
 
+def test_an_item_can_be_a_3d_model():
+    content = DEFINITION["content"] | {"i1": {"uuid": "i1", "filename": "skull.ply", "filter_data": {}}}
+    result = run_setup("""
+        select('i1')
+        extra.preview = new URL(byID('editItemPreviewImage').src).pathname
+        extra.shown = byID('editItemPreviewImage').style.display
+        extra.subtitles = byID('editItemSubtitlesButton').style.display
+    """, content=content)
+    assert result["preview"].startswith("/_static/icons/model_")
+    assert (result["errors"], result["shown"], result["subtitles"]) == ([], "block", "none")
+
+
 SUBTITLES = """
     const button = byID('editItemSubtitlesButton')
     const modal = byID('configureSubtitlesModal')

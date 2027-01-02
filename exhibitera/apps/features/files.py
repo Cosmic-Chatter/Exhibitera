@@ -562,10 +562,10 @@ def get_thumbnail_name(filename: str, force_image: bool = False, width: str | in
 
     if mimetype == "audio":
         return ex_files.get_path(["_static", "icons", "audio_black.png"])
-    elif mimetype == "image" or force_image is True:
-        return _thumbnail_stem(filename) + '_' + width + '.png'
     elif mimetype == "model":
         return ex_files.get_path(["_static", "icons", "model_black.svg"])
+    elif mimetype == "image" or force_image is True:
+        return _thumbnail_stem(filename) + '_' + width + '.png'
     elif mimetype == "video":
         return _thumbnail_stem(filename) + '_' + width + '.mp4'
 

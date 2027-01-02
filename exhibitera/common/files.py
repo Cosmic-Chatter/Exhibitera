@@ -385,7 +385,7 @@ def get_mimetype(filename: str) -> str:
         mimetype = ""
 
     # Check for 3D models
-    if extension in ["fbx", "glb", "obj", "stl", "usdz"]:
+    if extension in ["3ds", "3mf", "dae", "fbx", "glb", "gltf", "obj", "ply", "stl", "usdz"]:
         return "model"
 
     if mimetype is not None and mimetype != "":

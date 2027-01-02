@@ -6,6 +6,39 @@ A working log of changes made by Claude, with more detail than [changelog.md](ch
 
 ## Apps
 
+### Media Browser: 3D models
+
+_2027-01-02. Tested in Microsoft Edge on a Mac and in Safari on a simulated iPad. Not tested on a real iPad, touchscreen or Raspberry Pi._
+
+**New**
+
+- Items can be 3D models: `glb`, `gltf`, `obj`, `fbx`, `stl`, `usdz`, `ply`, `3mf`, `dae` and `3ds`. GLB files compressed with Draco work too.
+- Guests can drag a model to turn it, pinch to zoom, and tap to close it. Until it's touched, it turns slowly by itself. Tapping twice goes back to the starting view.
+- If a model can't be shown, such as when the file is damaged, its thumbnail is shown instead.
+
+**Fixed**
+
+- 3D models couldn't be uploaded by dragging them into a file window that only accepts certain types of files.
+
+**Good to know**
+
+- GLB and USDZ are the best choices, since the colors and textures are part of the file.
+- OBJ models are shown in gray for now, because their colors are in a separate file. So are STL and PLY models without colors.
+- A glTF model's other files, such as its `bin` file and textures, have to be uploaded too. They aren't included when copying the definition to another computer.
+- Every model has the same icon as its thumbnail for now. Choose a custom thumbnail to replace it.
+- Dragging turns the model, so swiping can't change items or close the lightbox there. The arrows are always shown for models, even when they're turned off.
+- STL, PLY, 3MF and 3DS files don't say which way is up. They're shown with Z as up, which is the most common.
+- Animations in a model don't play.
+- Media Player still only shows `glb` and `obj`.
+
+**Technical**
+
+- Adds three.js 0.188.0 (MIT license) in `apps/js/three`, about 4 MB. It's bundled, so it works offline, and only loads when a guest opens a model.
+- `apps/js/three/README.md` explains how to update three.js. `npm run update-three` copies the files, using `scripts/update_three.mjs`.
+- All code that uses three.js is in `apps/js/exhibitera_app_model_viewer.js`. It gives up its memory and the browser's 3D view when the lightbox closes, and doesn't draw while the model is still.
+- Models are drawn with at most about 3.7 million pixels, to keep them smooth on large displays.
+- Tests: `apps/tests/unit/model_viewer_test.py`, with a sample of each type in `model_samples`
+
 ### Media Browser: choosing several filter options
 
 _2027-01-02. Tested in Microsoft Edge and in Safari on a simulated iPad. Not tested on a real iPad or touchscreen._

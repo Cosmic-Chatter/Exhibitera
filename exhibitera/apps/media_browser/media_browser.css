@@ -323,7 +323,8 @@ body {
 #mediaLightbox.changing #lightboxContent {
     opacity: 0;
 }
-#mediaLightbox.no-buttons .lightboxButton {
+#mediaLightbox.no-buttons:not(.showing-model) .lightboxButton {
+    /* Swiping turns a 3D model, so the buttons are the only way to get to the next item */
     display: none;
 }
 .lightboxButton {
@@ -372,6 +373,21 @@ body {
     font-family: var(--subtitle-font);
     font-variation-settings: var(--subtitle-font-axes);
     color: var(--subtitleColor);
+}
+#mediaLightboxModel {
+    position: relative;
+    width: 100%;
+}
+#mediaLightboxModel canvas {
+    outline: none;
+}
+#mediaLightboxModel .spinner-border {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 5vmax;
+    height: 5vmax;
+    color: var(--lightboxTitleColor);
 }
 #mediaLightboxTiles {
     position: absolute;

@@ -384,6 +384,7 @@ export function createFileSelectionModal (userOptions) {
       if (options.upload_any === false) {
         for (const type of options.filetypes) {
           if (type === 'audio' || type === 'image' || type === 'video') acceptStr += type + '/*, '
+          else if (type === 'model') acceptStr += exFiles.MODEL_TYPES.map((ext) => '.' + ext + ', ').join('')
           else acceptStr += '.' + type + ', '
         }
       }
@@ -543,7 +544,8 @@ function setupDragAndDrop (modal, options) {
     if (options.filetypes.length === 0 || options.upload_any === true) return true
 
     const ext = file.name.split('.').pop().toLowerCase()
-    const mimetype = file.type.split('/')[0]
+    // Browsers don't know most types of 3D models, or mistake them for something else
+    const mimetype = exFiles.guessMimetype(file.name) || file.type.split('/')[0]
 
     return options.filetypes.some(type => type === ext || type === mimetype)
   }

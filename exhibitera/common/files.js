@@ -6,6 +6,9 @@ export function withExtension (path, ext) {
   return path.split('.').slice(0, -1).join('.') + '.' + ext
 }
 
+// The types of 3D models. Media Browser shows all of them, and Media Player shows GLB and OBJ.
+export const MODEL_TYPES = ['3ds', '3mf', 'dae', 'fbx', 'glb', 'gltf', 'obj', 'ply', 'stl', 'usdz']
+
 export function guessMimetype (filename) {
   // Use filename extension to guess the mimetype
 
@@ -17,7 +20,7 @@ export function guessMimetype (filename) {
     return 'font'
   } else if (['bmp', 'eps', 'gif', 'heic', 'jpeg', 'jpg', 'png', 'ps', 'svg', 'tif', 'tiff', 'webp'].includes(ext)) {
     return 'image'
-  } else if (['fbx', 'glb', 'obj', 'stl', 'usdz'].includes(ext)) {
+  } else if (MODEL_TYPES.includes(ext)) {
     return 'model'
   } else if (['csv', 'xls', 'xlsx'].includes(ext)) {
     return 'spreadsheet'

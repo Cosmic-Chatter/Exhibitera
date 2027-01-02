@@ -5,6 +5,7 @@
 ## Apps
 
 ### Media Browser
+- Support for 3D models.
 - Support for ultra-high-resolution images with no loss in performance. 
 - Zoom in incredibly far if the image has the resolution to support it.
 - Add subtitles to videos.
